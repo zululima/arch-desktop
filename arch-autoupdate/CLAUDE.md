@@ -4,11 +4,11 @@ Paths are from the root of the arch-desktop checkout.
 
 - Dry run, no root: `arch-autoupdate/arch-autoupdate check` (reads `/etc/arch-autoupdate.conf`, or
   the file `ARCH_AUTOUPDATE_CONF` names).
-- Check after an edit: `python3 -m unittest discover -s arch-autoupdate/tests` and `bash -n
-  arch-autoupdate/update arch-autoupdate/shell/arch-autoupdate.bash`.
-  `arch-autoupdate/githooks/pre-commit` runs both before each commit, with `core.hooksPath` set to
-  `arch-autoupdate/githooks` in the checkout. A change to a rule comes with a test that fails
-  without it.
+- Check after an edit: `python3 -m unittest discover -s arch-autoupdate/tests`, `bash -n
+  arch-autoupdate/update` and `bash -n arch-autoupdate/shell/arch-autoupdate.bash`, one file per
+  `bash -n`, since it parses only the first it is given. `arch-autoupdate/githooks/pre-commit` runs
+  all three before each commit, with `core.hooksPath` set to `arch-autoupdate/githooks` in the
+  checkout. A change to a rule comes with a test that fails without it.
 - The installed copy is `/usr/local/bin/arch-autoupdate`, root-owned, so a change reaches the timer
   only through the root steps that Updating in `arch-autoupdate/installing.md` gives, which the
   cachyos skill's sudo run rules cover. A change to `arch-autoupdate/arch-autoupdate` goes into
