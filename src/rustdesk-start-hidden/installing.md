@@ -9,9 +9,9 @@ RustDesk Flatpak, `com.rustdesk.RustDesk`, and has run on Plasma 6.8.4 with Rust
 
 | File | From | What it is |
 | --- | --- | --- |
-| `~/.local/share/kwin/scripts/rustdesk-start-hidden/` | a copy of `rustdesk-start-hidden/package/` | The KWin script. |
-| `~/.config/systemd/user/rustdesk-server.service` | `rustdesk-start-hidden/systemd/` | Runs RustDesk with no argument at login, and again 5 s after it quits for any reason. |
-| `~/.config/systemd/user/rustdesk-tray.service` | `rustdesk-start-hidden/systemd/` | Runs the tray icon, which RustDesk started with no argument leaves out. It starts and stops with `rustdesk-server.service`. |
+| `~/.local/share/kwin/scripts/rustdesk-start-hidden/` | a copy of `src/rustdesk-start-hidden/package/` | The KWin script. |
+| `~/.config/systemd/user/rustdesk-server.service` | `src/rustdesk-start-hidden/systemd/` | Runs RustDesk with no argument at login, and again 5 s after it quits for any reason. |
+| `~/.config/systemd/user/rustdesk-tray.service` | `src/rustdesk-start-hidden/systemd/` | Runs the tray icon, which RustDesk started with no argument leaves out. It starts and stops with `rustdesk-server.service`. |
 
 ## What it changes
 
@@ -35,9 +35,9 @@ once it can take sessions.
 
 ## Updating
 
-Copy `rustdesk-start-hidden/package/` over the installed folder, then set the key above to false,
-run `qdbus6 org.kde.KWin /KWin reconfigure`, set it to true and run it again, since KWin reads a
-script's code only when it loads it. `diff -r rustdesk-start-hidden/package
+Copy `src/rustdesk-start-hidden/package/` over the installed folder, then set the key above to
+false, run `qdbus6 org.kde.KWin /KWin reconfigure`, set it to true and run it again, since KWin
+reads a script's code only when it loads it. `diff -r src/rustdesk-start-hidden/package
 ~/.local/share/kwin/scripts/rustdesk-start-hidden` shows whether the installed copy is the clone's.
 After a unit changed, copy it again and run `systemctl --user daemon-reload`.
 

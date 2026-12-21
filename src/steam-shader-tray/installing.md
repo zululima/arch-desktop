@@ -8,8 +8,8 @@ page, in a clone of arch-desktop, from whose root the paths below are.
 
 | File | From | What it is |
 | --- | --- | --- |
-| `~/.local/bin/steam-shader-tray` | `steam-shader-tray/steam-shader-tray`, mode 755 | The tray itself, a Python 3 script. |
-| `~/.local/share/steam-shader-tray/icons/` | the three SVG files in `steam-shader-tray/icons/` | The icons the tray and its tooltip show. |
+| `~/.local/bin/steam-shader-tray` | `src/steam-shader-tray/steam-shader-tray`, mode 755 | The tray itself, a Python 3 script. |
+| `~/.local/share/steam-shader-tray/icons/` | the three SVG files in `src/steam-shader-tray/icons/` | The icons the tray and its tooltip show. |
 | `~/.config/steam-shader-tray/pause-during` | written on the first install only | The [pause list](how-it-works.md#pause-list), empty apart from a comment saying what goes in it. |
 | `~/.config/autostart/steam-shader-tray.desktop` | written on install | Starts the tray at login. |
 | `~/.local/state/steam-shader-tray/state.json` | written by the tray | What it has read from Steam's logs and the commands of Steam's shader passes. |

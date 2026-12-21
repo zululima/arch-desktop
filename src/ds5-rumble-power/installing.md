@@ -1,6 +1,6 @@
 # Installing ds5-rumble-power
 
-ds5-rumble-power is one Rust program, `ds5-rumble-power/main.rs`, that uses only Rust's standard
+ds5-rumble-power is one Rust program, `src/ds5-rumble-power/main.rs`, that uses only Rust's standard
 library.
 
 ## What it needs

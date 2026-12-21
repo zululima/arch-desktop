@@ -10,7 +10,7 @@
 | Next boot after a stage | systemd's offline-update mode installs exactly the checked packages before the login screen, then reboots |
 | Very first stage | a test boot that installs nothing; upgrades stage only after it passes |
 | Each check | updates system Flatpaks and installs the NVIDIA GL extension that matches the running driver |
-| Each new terminal | prints any hold that waits on you, then, once, what the last install or Flatpak update changed, and names `update claude` when something needs judgment (`arch-autoupdate/shell/arch-autoupdate.bash`, sourced by `~/.bashrc`) |
+| Each new terminal | prints any hold that waits on you, then, once, what the last install or Flatpak update changed, and names `update claude` when something needs judgment (`src/arch-autoupdate/shell/arch-autoupdate.bash`, sourced by `~/.bashrc`) |
 | A check with no repo upgrade pending | builds AUR updates from plain `git clone`s of aur.archlinux.org and stages them for the next boot |
 
 ## Commands
@@ -42,7 +42,7 @@ version and checksums since the commit the installed build came from. Anything e
 file, dependency, maintainer or build step, waits for you to read the diff the hold names. Builds
 run with `makepkg` as the `aurbuild` user, with `/home` hidden.
 
-Weights are at the top of `arch-autoupdate/arch-autoupdate`, the threshold in
+Weights are at the top of `src/arch-autoupdate/arch-autoupdate`, the threshold in
 `/etc/arch-autoupdate.conf`.
 
 Logs are in `/var/log/arch-autoupdate`. To undo an upgrade, boot the snapper snapshot taken before

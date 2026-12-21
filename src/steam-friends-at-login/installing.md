@@ -16,13 +16,13 @@ root the paths below are.
 
 | File | From | What it is |
 | --- | --- | --- |
-| `~/.local/bin/steam-friends-at-login` | `steam-friends-at-login/steam-friends-at-login`, mode 755 | The script, in POSIX shell. It runs until logout. |
+| `~/.local/bin/steam-friends-at-login` | `src/steam-friends-at-login/steam-friends-at-login`, mode 755 | The script, in POSIX shell. It runs until logout. |
 | `~/.config/autostart/steam-friends-at-login.desktop` | written on install | Starts the script at login. |
 
 In the clone, the script goes in place with:
 
 ```bash
-install -Dm 755 steam-friends-at-login/steam-friends-at-login \
+install -Dm 755 src/steam-friends-at-login/steam-friends-at-login \
   ~/.local/bin/steam-friends-at-login
 ```
 
@@ -40,8 +40,9 @@ Terminal=false
 X-KDE-autostart-phase=2
 ```
 
-Plasma runs the entry as the systemd user unit `app-steam\x2dfriends\x2dat\x2dlogin@autostart.service`,
-which systemd makes from the entry at login. To start it at once instead:
+Plasma runs the entry as the systemd user unit
+`app-steam\x2dfriends\x2dat\x2dlogin@autostart.service`, which systemd makes from the entry at
+login. To start it at once instead:
 
 ```bash
 systemctl --user daemon-reload && systemctl --user start 'app-steam\x2dfriends\x2dat\x2dlogin@autostart.service'

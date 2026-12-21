@@ -4,13 +4,13 @@ An Arch Linux install USB stick where Claude installs Arch with you, and tools f
 
 1. Plug a USB stick of 2 GB or more into a Mac or Linux machine and paste this into Claude Code:
    ```text
-   clone https://github.com/zululima/arch-desktop into ~/Projects/arch-desktop, read its CLAUDE.md and make me an arch install usb stick
+   clone https://github.com/zululima/arch-desktop into ~/Projects/arch-desktop, read its src/CLAUDE.md and make me an arch install usb stick
    ```
 2. Claude asks your keyboard layout and timezone, then you write the image to the stick or try it in a VM.
 3. Boot with Secure Boot off and Ethernet in, sign in to Claude and Chrome, and say "install arch" in Code.
 4. Run archinstall in the app's terminal with the config Claude wrote from your wishes.
 5. Claude adds your apps and arch-autoupdate, makes the stick exFAT, and you reboot.
 
-`scripts/` builds the ISO, which you write with `write-stick.sh`, and `stick/` holds what Claude follows on it. Desktop tools: [arch-autoupdate](arch-autoupdate/README.md) upgrades the system when fixed rules call it safe, [rustdesk-start-hidden](rustdesk-start-hidden/README.md) keeps RustDesk in the tray, [plasma-undim](plasma-undim/README.md) undoes Plasma's stuck screen dimming, [steam-shader-tray](steam-shader-tray/README.md) shows whether Steam has shaders left, [steam-friends-at-login](steam-friends-at-login/README.md) opens Steam's friends list and [ds5-rumble-power](ds5-rumble-power/README.md) turns a DualSense's rumble down.
+`src/scripts/` builds the ISO, which you write with `write-stick.sh`, and `src/stick/` holds what Claude follows on it. Desktop tools: [arch-autoupdate](src/arch-autoupdate/README.md) upgrades the system when fixed rules call it safe, [rustdesk-start-hidden](src/rustdesk-start-hidden/README.md) keeps RustDesk in the tray, [plasma-undim](src/plasma-undim/README.md) undoes Plasma's stuck screen dimming, [steam-shader-tray](src/steam-shader-tray/README.md) shows whether Steam has shaders left, [steam-friends-at-login](src/steam-friends-at-login/README.md) opens Steam's friends list and [ds5-rumble-power](src/ds5-rumble-power/README.md) turns a DualSense's rumble down.
 
-Booted in a VM, not yet on a PC ([rough edges](docs/design.md)). Code AGPL-3.0-or-later, the rest [CC BY-SA 4.0](LICENSE-PROSE).
+Booted in a VM, not yet on a PC ([rough edges](src/docs/design.md)). Code AGPL-3.0-or-later, the rest [CC BY-SA 4.0](LICENSE-PROSE).

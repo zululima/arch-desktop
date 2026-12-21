@@ -23,15 +23,15 @@ has no clipboard and the link is too long to type.
 
 - **A token from `claude setup-token` (optional).** Claude Code documents it for machines without
   a browser: it lasts a year, can only make model requests and is read from
-  `CLAUDE_CODE_OAUTH_TOKEN`. The person saves it with `scripts/save-token.sh`, so it never passes
-  through Claude. The ISO that holds it is mode 600 and `write-stick.sh` deletes it after
+  `CLAUDE_CODE_OAUTH_TOKEN`. The person saves it with `src/scripts/save-token.sh`, so it never
+  passes through Claude. The ISO that holds it is mode 600 and `write-stick.sh` deletes it after
   writing. On first boot the launcher moves the token from the stick into RAM and removes it from
   the stick. Until then, anyone holding the stick holds the token, unless the person gave
   `save-token.sh` a passphrase: then it is gpg's symmetric encryption, and `ai-arch` asks for the
   passphrase before Claude Code uses it. The CIDATA partition itself cannot be encrypted, since
-  cloud-init reads it at boot before anyone can type. Claude on the stick has the person revoke
-  the token in claude.ai's settings once it is no longer needed: right after the desktop app
-  signs in, or at the end of a console install.
+  cloud-init reads it at boot before anyone can type. Claude on the stick has the person revoke the
+  token in claude.ai's settings once it is no longer needed: right after the desktop app signs in,
+  or at the end of a console install.
 - **Over SSH from another device (optional).** The stick trusts the SSH keys chosen at build time,
   from a file or from `github.com/<user>.keys`, so `ssh root@archiso.local` works from those
   devices on the same network, and the login link can be copied there.
@@ -87,12 +87,12 @@ any folder follows it when the person says "install arch".
   those libraries.
 - **Tested.** In that container, the prepare step installed and verified both packages and
   refused Chrome's repository under the app's key. sway on a headless output showed the app and
-  Chrome side by side, the extension installed itself and opened its sign-in tab, and the
-  restart command in `stick/CLAUDE.md` brought Chrome back. Chrome also passed a `claude://` link
-  from a page the policy allows to a stand-in for the app, without asking. Docker blocks the
-  sandboxes, so the apps ran with `--no-sandbox`; the stick runs with them. The systemd unit, the
-  VT switch and sway on a real display ran in a virtual machine, as below. Both sign-ins and
-  Claude Code reaching the extension have not run.
+  Chrome side by side, the extension installed itself and opened its sign-in tab, and the restart
+  command in `src/stick/CLAUDE.md` brought Chrome back. Chrome also passed a `claude://` link from a
+  page the policy allows to a stand-in for the app, without asking. Docker blocks the sandboxes, so
+  the apps ran with `--no-sandbox`; the stick runs with them. The systemd unit, the VT switch and
+  sway on a real display ran in a virtual machine, as below. Both sign-ins and Claude Code reaching
+  the extension have not run.
 
 ## Memory
 
@@ -103,14 +103,14 @@ boots: each boot installs them again and asks for a sign-in again.
 
 ## Trying it in a virtual machine
 
-`scripts/test-vm.sh` boots the ISO in QEMU the way a PC boots the stick: UEFI firmware without
+`src/scripts/test-vm.sh` boots the ISO in QEMU the way a PC boots the stick: UEFI firmware without
 Secure Boot, the ISO as a USB stick on an xHCI controller, where cloud-init finds its CIDATA
 partition as on the real stick, a blank 40 GB virtio disk and a user-mode network. `snapshot=on`
-leaves the ISO file as it was. The disk and the firmware's variables stay in
-`~/.cache/ai-arch-vm`, so a run without the ISO boots what was installed. A QMP socket lets
-`--screenshot` save the screen as a PNG, so Claude can look at the VM without its window. With KVM
-on a Linux PC it runs at close to full speed. A Mac with Apple silicon has no hardware
-virtualisation for an x86 PC, so QEMU emulates one.
+leaves the ISO file as it was. The disk and the firmware's variables stay in `~/.cache/ai-arch-vm`,
+so a run without the ISO boots what was installed. A QMP socket lets `--screenshot` save the screen
+as a PNG, so Claude can look at the VM without its window. With KVM on a Linux PC it runs at close
+to full speed. A Mac with Apple silicon has no hardware virtualisation for an x86 PC, so QEMU
+emulates one.
 
 - **Tested.** In an arm64 Debian container on a Mac with Apple silicon, emulated, the script
   booted an ISO built for EurKEY and Europe/Helsinki to sway in about 17 minutes, with the desktop

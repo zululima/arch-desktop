@@ -1,11 +1,12 @@
 # Installing plasma-undim
 
-plasma-undim is a bash script, `plasma-undim/plasma-undim`, that a systemd user service,
-`plasma-undim/plasma-undim.service`, keeps running in the graphical session. A small Rust program,
-`plasma-undim/idle-events.rs`, tells it when input comes back after a minute without any. KDE marks
-[bug 513809](https://bugs.kde.org/show_bug.cgi?id=513809) fixed in Plasma 6.8.4, which still leaves
-the dimming at 30%, as [comment 57](https://bugs.kde.org/show_bug.cgi?id=513809#c57) reports, so
-it stays until a later release is seen to fix it.
+plasma-undim is a bash script, `src/plasma-undim/plasma-undim`, that a systemd user service,
+`src/plasma-undim/plasma-undim.service`, keeps running in the graphical session. A small Rust
+program, `src/plasma-undim/idle-events.rs`, tells it when input comes back after a minute without
+any. KDE marks [bug 513809](https://bugs.kde.org/show_bug.cgi?id=513809) fixed in Plasma 6.8.4,
+which still leaves the dimming at 30%, as [comment
+57](https://bugs.kde.org/show_bug.cgi?id=513809#c57) reports, so it stays until a later release is
+seen to fix it.
 
 ## What it needs
 
@@ -26,8 +27,8 @@ again after a `git pull`:
 
 ```bash
 cargo install --path plasma-undim --root ~/.local && \
-  install -m 755 plasma-undim/plasma-undim ~/.local/bin/plasma-undim && \
-  install -D -m 644 plasma-undim/plasma-undim.service \
+  install -m 755 src/plasma-undim/plasma-undim ~/.local/bin/plasma-undim && \
+  install -D -m 644 src/plasma-undim/plasma-undim.service \
     ~/.config/systemd/user/plasma-undim.service && \
   systemctl --user daemon-reload && \
   systemctl --user enable --now plasma-undim.service

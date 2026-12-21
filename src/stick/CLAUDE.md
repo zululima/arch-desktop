@@ -98,15 +98,13 @@ opened; keep your files in `~/ai-arch`.
    update with `pacman -Syu`. When they chose arch-autoupdate in step 5, which upgrades repo and
    AUR packages alike, clone https://github.com/zululima/arch-desktop into
    `~/Projects/arch-desktop` of the new user, as the AUR clones above, and install it as
-   `arch-autoupdate/installing.md` there
-   says, with paths as the installed system sees them and the root steps through
-   `arch-chroot /mnt`, where `systemctl` enables the timer and skips starting it and
-   `daemon-reload`. A snapper
-   config for `/` must exist first, as `snapper --no-dbus -c root list` inside the chroot shows;
-   archinstall makes it when its btrfs snapshot option picked snapper. Otherwise offer an AUR
-   helper such as paru, built the same way.
-9. Offer to install Claude Code for the new user inside the installed system:
-   `arch-chroot /mnt runuser -u <user> -- bash -lc 'curl -fsSL https://claude.ai/install.sh | bash'`.
+   `src/arch-autoupdate/installing.md` there says, with paths as the installed system sees them and
+   the root steps through `arch-chroot /mnt`, where `systemctl` enables the timer and skips starting
+   it and `daemon-reload`. A snapper config for `/` must exist first, as `snapper --no-dbus -c root
+   list` inside the chroot shows; archinstall makes it when its btrfs snapshot option picked
+   snapper. Otherwise offer an AUR helper such as paru, built the same way.
+9. Offer to install Claude Code for the new user inside the installed system: `arch-chroot /mnt
+   runuser -u <user> -- bash -lc 'curl -fsSL https://claude.ai/install.sh | bash'`.
 10. Offer to format the stick for everyday use: a GPT partition table with one exFAT partition,
     which Linux reads natively, and the partition type Microsoft basic data, the one extra that
     Windows needs to give it a drive letter; macOS reads it too. That works only when the live

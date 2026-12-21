@@ -2,18 +2,20 @@
 
 Builds an Arch Linux install USB stick that opens the Claude desktop app and Chrome on boot, and
 holds tools for the desktop it installs. This file is what Claude runs on the machine that builds
-the stick. `stick/CLAUDE.md` is what Claude follows on the stick. `arch-autoupdate/` is the updater
-the stick offers for the installed system, and `arch-autoupdate/CLAUDE.md` is what Claude runs when
-working on it. `rustdesk-start-hidden/`, `plasma-undim/`, `steam-shader-tray/`,
-`steam-friends-at-login/` and `ds5-rumble-power/` are desktop tools, each installed as its
-`installing.md` says. The stick keeps ai-arch, the repository's name until 2026-12-19, in its
-command, files and folders, such as `ai-arch`, `/etc/ai-arch.conf` and `~/.cache/ai-arch-vm`.
+the stick. `src/stick/CLAUDE.md` is what Claude follows on the stick. `src/arch-autoupdate/` is the
+updater the stick offers for the installed system, and `src/arch-autoupdate/CLAUDE.md` is what
+Claude runs when working on it. `src/rustdesk-start-hidden/`, `src/plasma-undim/`,
+`src/steam-shader-tray/`, `src/steam-friends-at-login/` and `src/ds5-rumble-power/` are desktop
+tools, each installed as its `installing.md` says. The stick keeps ai-arch, the repository's name
+until 2026-12-19, in its command, files and folders, such as `ai-arch`, `/etc/ai-arch.conf` and
+`~/.cache/ai-arch-vm`.
 
 ## Build a stick
 
-1. Run `scripts/host-info.sh`, which prints this machine's keyboard layouts, timezone and SSH
-   public keys, and `scripts/build-iso.sh --check-tools`. When a build tool is missing, it prints
-   the install command, which needs sudo: ask before the person runs it in their own terminal.
+1. Run `src/scripts/host-info.sh`, which prints this machine's keyboard layouts, timezone and SSH
+   public keys, and `src/scripts/build-iso.sh --check-tools`. When a build tool is missing, it
+   prints the install command, which needs sudo: ask before the person runs it in their own
+   terminal.
 2. Ask which keyboard layout the stick should use, recommending the one `host-info.sh` found,
    then ask whether the timezone it detected is right. Turn the layout into two names: a Linux
    console keymap, such as `fi`, `us`, `uk`, `de-latin1` or `sv-latin1`, and an XKB layout for
@@ -22,7 +24,7 @@ command, files and folders, such as `ai-arch`, `/etc/ai-arch.conf` and `~/.cache
    builds on: `us` for EurKEY.
 3. Say that the ISO is about 1.6 GB before the first download, and ask first on a metered or
    mobile connection.
-4. Run `scripts/build-iso.sh --keymap <keymap> --xkb-layout <layout> --timezone <zone>`, with an
+4. Run `src/scripts/build-iso.sh --keymap <keymap> --xkb-layout <layout> --timezone <zone>`, with an
    option below only when the person asks for what it gives.
 5. Give the person the write step, which they run in their own terminal because it needs sudo
    and erases a disk: `<repo>/scripts/write-stick.sh <iso>`. Never run it yourself, and never run
@@ -38,14 +40,14 @@ command, files and folders, such as `ai-arch`, `/etc/ai-arch.conf` and `~/.cache
 ## Try it in a VM
 
 When the person wants to try the stick in a virtual machine, build the ISO as in steps 1 to 4 and,
-in place of step 5, run `scripts/test-vm.sh <iso>` in the background. It boots the ISO the way a
+in place of step 5, run `src/scripts/test-vm.sh <iso>` in the background. It boots the ISO the way a
 PC boots the stick, with UEFI, Secure Boot off, a network and a blank 40 GB disk, and the person
 goes on in its window from step 6. On a Linux PC with KVM it runs at close to full speed; without
 KVM, as on a Mac with Apple silicon, QEMU emulates the PC and everything takes many times longer.
 When QEMU or its UEFI firmware is missing, the script prints the install command: ask before the
-person runs it in their own terminal. `scripts/test-vm.sh --screenshot` saves the VM's screen as a
-PNG and prints its path, for you to look at. After the install, `scripts/test-vm.sh` with no ISO
-boots the installed disk, which stays in `~/.cache/ai-arch-vm` until the person deletes it.
+person runs it in their own terminal. `src/scripts/test-vm.sh --screenshot` saves the VM's screen as
+a PNG and prints its path, for you to look at. After the install, `src/scripts/test-vm.sh` with no
+ISO boots the installed disk, which stays in `~/.cache/ai-arch-vm` until the person deletes it.
 
 ## Options
 
@@ -71,16 +73,16 @@ boots the installed disk, which stays in `~/.cache/ai-arch-vm` until the person 
 ## Check a change
 
 - `bash -n` and `shellcheck` on every changed script.
-- `node --check` on `rustdesk-start-hidden/package/contents/code/main.js`, and on Plasma the check
-  in `rustdesk-start-hidden/installing.md`.
-- A change under `arch-autoupdate/` gets the checks `arch-autoupdate/CLAUDE.md` names, which
-  `git config core.hooksPath arch-autoupdate/githooks` runs before each commit.
-- `cargo build --locked --manifest-path plasma-undim/Cargo.toml`, and the same with
-  `ds5-rumble-power/Cargo.toml`, on a change to either.
+- `node --check` on `src/rustdesk-start-hidden/package/contents/code/main.js`, and on Plasma the
+  check in `src/rustdesk-start-hidden/installing.md`.
+- A change under `src/arch-autoupdate/` gets the checks `src/arch-autoupdate/CLAUDE.md` names, which
+  `git config core.hooksPath src/arch-autoupdate/githooks` runs before each commit.
+- `cargo build --locked --manifest-path src/plasma-undim/Cargo.toml`, and the same with
+  `src/ds5-rumble-power/Cargo.toml`, on a change to either.
 - `python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())'
-  steam-shader-tray/steam-shader-tray` on a change to the tray, whose reading of Steam's
+  src/steam-shader-tray/steam-shader-tray` on a change to the tray, whose reading of Steam's
   `logs/shader_log.txt` is tested through `Tray.feed` with the log's raw bytes, since each of its
   lines ends in CR LF.
-- `scripts/build-iso.sh --keymap us --xkb-layout us --timezone UTC --cidata-only --out <scratch>`
-  builds only the CIDATA image and `user-data`; check `user-data` with
-  `cloud-init schema --config-file`.
+- `src/scripts/build-iso.sh --keymap us --xkb-layout us --timezone UTC --cidata-only --out
+  <scratch>` builds only the CIDATA image and `user-data`; check `user-data` with `cloud-init schema
+  --config-file`.
