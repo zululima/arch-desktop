@@ -1,6 +1,7 @@
 import datetime as dt
 import importlib.machinery
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -390,7 +391,7 @@ class AurChanges(unittest.TestCase):
                          ["changed file foo.install"])
 
 
-class AurApproval(unittest.TestCase):
+class AurUpdateCase(unittest.TestCase):
     NEW = "f" * 40
 
     def setUp(self):
@@ -403,7 +404,7 @@ class AurApproval(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
-    def update(self, changes, approved=None):
+    def update(self, changes, approved=None, pending=False, pkgbuild=""):
         if approved:
             with open(os.path.join(self.dir, "aur", "foo.approved"), "w") as f:
                 f.write(approved + "\n")
@@ -412,9 +413,12 @@ class AurApproval(unittest.TestCase):
             return SimpleNamespace(stdout="Build Date      : Sat Dec  6 09:31:00 2025\n" if args[1] == "-Qi" else "",
                                    returncode=0)
 
-        u = aa.AurUpdates()
+        def git(clone, *args):
+            return SimpleNamespace(stdout=pkgbuild if args[0] == "show" else self.NEW + "\n")
+
+        u = aa.AurUpdates(pending)
         with mock.patch.object(aa, "sh", side_effect=sh), \
-                mock.patch.object(aa, "git", return_value=SimpleNamespace(stdout=self.NEW + "\n")), \
+                mock.patch.object(aa, "git", side_effect=git), \
                 mock.patch.object(aa, "aur_baseline", return_value="0" * 40), \
                 mock.patch.object(aa, "aur_changes", return_value=changes), \
                 mock.patch.object(aa, "aur_build", return_value=[]) as build:
@@ -424,6 +428,8 @@ class AurApproval(unittest.TestCase):
                 return build.called, str(e)
         return build.called, u.lines[0]
 
+
+class AurApproval(AurUpdateCase):
     def test_plain_bump_builds(self):
         built, line = self.update([])
         self.assertTrue(built)
@@ -442,6 +448,99 @@ class AurApproval(unittest.TestCase):
         built, line = self.update(["PKGBUILD: +install=foo.install"], approved=self.NEW)
         self.assertTrue(built)
         self.assertIn("approved by hand", line)
+
+
+class AurWhileRepoUpgradePending(AurUpdateCase):
+    COMPILES = "prepare() {\n  patch -p1 < fix.patch\n}\n\nbuild() {\n  make\n}\n\npackage() {\n  make install\n}\n"
+    REPACKAGES = "package() {\n  bsdtar -xf data.tar.xz -C \"$pkgdir\"\n}\n"
+
+    def test_build_step_waits_for_the_repo_upgrade(self):
+        built, line = self.update([], pending=True, pkgbuild=self.COMPILES)
+        self.assertFalse(built)
+        self.assertIn("foo 1.3.0-1 waits until the repo upgrade is installed", line)
+
+    def test_no_build_step_builds_at_once(self):
+        built, line = self.update([], pending=True, pkgbuild=self.REPACKAGES)
+        self.assertTrue(built)
+        self.assertIn("built foo 1.3.0-1", line)
+
+    def test_build_step_builds_when_nothing_is_pending(self):
+        built, _ = self.update([], pkgbuild=self.COMPILES)
+        self.assertTrue(built)
+
+    def run_with_missing_deps(self, pending):
+        def sh(args, **kw):
+            return SimpleNamespace(stdout="foo 1.2.3-1\n" if args[1] == "-Qm" else "1\n", returncode=0)
+
+        reply = json.dumps({"results": [{"Name": "foo", "Version": "1.3.0-1", "PackageBase": "foo"}]})
+        u = aa.AurUpdates(pending)
+        with mock.patch.object(aa, "sh", side_effect=sh), mock.patch.object(aa, "fetch", return_value=reply), \
+                mock.patch.object(u, "update", side_effect=aa.MissingDeps("needs libbar>=2 installed first")):
+            u.run()
+        return u
+
+    def test_missing_dependency_waits_for_the_repo_upgrade(self):
+        u = self.run_with_missing_deps(True)
+        self.assertEqual(u.needs_you, [])
+        self.assertIn("foo needs libbar>=2 installed first, so it waits", u.lines[0])
+
+    def test_missing_dependency_needs_you_when_nothing_is_pending(self):
+        u = self.run_with_missing_deps(False)
+        self.assertEqual(u.needs_you, ["AUR foo: needs libbar>=2 installed first"])
+
+    def test_build_step_is_found_however_it_is_spaced(self):
+        for text in ("build() {\n", "build () {\n", "  build()\n{\n"):
+            self.assertTrue(aa.has_build_step("pkgver=1\n" + text), text)
+        for text in ("package() {\n", "_build() {\n", "# build() {\n", "makedepends=(cmake)\n"):
+            self.assertFalse(aa.has_build_step("pkgver=1\n" + text), text)
+
+
+class AurInstallNow(AurUpdateCase):
+    CONF = {"aur_now": "app other", "pacman_conf": "/etc/pacman.conf"}
+
+    def install(self, returncode, conf=None):
+        self.files = {}
+        for base in ("app", "lib"):
+            self.files[base] = os.path.join(self.dir, f"{base}-1.3.0-1-x86_64.pkg.tar.zst")
+            open(self.files[base], "w").close()
+        u = aa.AurUpdates(True)
+        u.built = [{"base": b, "commit": b[0] * 40, "files": [self.files[b]], "version": "1.3.0-1"}
+                   for b in ("app", "lib")]
+        self.calls = []
+
+        def sh(args, **kw):
+            self.calls.append(args)
+            return SimpleNamespace(stdout="", stderr="error: failed to commit\n", returncode=returncode)
+
+        with mock.patch.object(aa, "sh", side_effect=sh), mock.patch.object(aa, "note_updated") as self.noted:
+            u.install_now(conf or self.CONF)
+        return u
+
+    def test_named_package_installs_and_the_rest_stays_for_the_boot(self):
+        u = self.install(0)
+        self.assertEqual(self.calls, [["pacman", "-U", "--noconfirm", "--config", "/etc/pacman.conf",
+                                       self.files["app"]]])
+        self.assertEqual([b["base"] for b in u.built], ["lib"])
+        with open(os.path.join(self.dir, "aur", "app.built")) as f:
+            self.assertEqual(f.read(), "a" * 40 + "\n")
+        self.assertFalse(os.path.exists(self.files["app"]))
+        self.assertTrue(os.path.exists(self.files["lib"]))
+        self.assertIn("installed app 1.3.0-1 now", u.lines[0])
+        self.assertEqual(self.noted.call_count, 1)
+
+    def test_failed_install_stays_for_the_boot(self):
+        u = self.install(1)
+        self.assertEqual([b["base"] for b in u.built], ["app", "lib"])
+        self.assertTrue(os.path.exists(self.files["app"]))
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "aur", "app.built")))
+        self.assertIn("app 1.3.0-1 did not install now, so it waits for the next boot: error: failed to commit",
+                      u.lines[0])
+        self.noted.assert_not_called()
+
+    def test_nothing_installs_now_unless_named(self):
+        u = self.install(0, {"aur_now": "", "pacman_conf": "/etc/pacman.conf"})
+        self.assertEqual(self.calls, [])
+        self.assertEqual(len(u.built), 2)
 
 
 if __name__ == "__main__":

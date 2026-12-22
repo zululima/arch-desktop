@@ -11,3 +11,6 @@ min_free_esp_mib = 300
 # a news item without a call for manual intervention costs points for this many days
 news_days = 7
 stale_days = 30
+# AUR packages, by package base, that install as soon as a check has built them, while the system
+# runs, such as an app that should not wait for the next boot; none unless named
+aur_now =

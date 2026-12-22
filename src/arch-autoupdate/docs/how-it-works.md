@@ -11,7 +11,8 @@
 | Very first stage | a test boot that installs nothing; upgrades stage only after it passes |
 | Each check | updates system Flatpaks and installs the NVIDIA GL extension that matches the running driver |
 | Each new terminal | prints any hold that waits on you, then, once, what the last install or Flatpak update changed, and names `update claude` when something needs judgment (`src/arch-autoupdate/shell/arch-autoupdate.bash`, sourced by `~/.bashrc`) |
-| A check with no repo upgrade pending | builds AUR updates from plain `git clone`s of aur.archlinux.org and stages them for the next boot |
+| Each check | builds AUR updates from plain `git clone`s of aur.archlinux.org and stages them for the next boot; one whose PKGBUILD has a `build()` step waits while a repo upgrade is pending |
+| A built AUR package that `aur_now` names | installs at once with `pacman -U`, while the system runs |
 
 ## Commands
 
@@ -41,6 +42,18 @@ AUR: an update builds on its own only when its PKGBUILD and .SRCINFO change in n
 version and checksums since the commit the installed build came from. Anything else, such as a new
 file, dependency, maintainer or build step, waits for you to read the diff the hold names. Builds
 run with `makepkg` as the `aurbuild` user, with `/home` hidden.
+
+A package that compiles something, one whose PKGBUILD has a `build()` step, builds only once no
+repo upgrade is pending, so it links against the libraries it will run with. A package with no
+such step repackages a finished program, such as a vendor's `.deb`, and builds at every check: a
+repo upgrade is pending at most checks on a rolling release, so waiting for none would hold such a
+package back for days.
+
+A built package installs at the next boot with the staged upgrade. One that `aur_now` in
+`/etc/arch-autoupdate.conf` names by its package base installs at once with `pacman -U` instead,
+which snap-pac brackets with snapshots like any transaction. A copy of the program that is running
+keeps its version until it is started again, and the first new terminal names the install. When
+that install fails, the package stays staged for the next boot.
 
 Weights are at the top of `src/arch-autoupdate/arch-autoupdate`, the threshold in
 `/etc/arch-autoupdate.conf`.

@@ -4,7 +4,8 @@
 check        score the pending upgrade and print the report; changes nothing
 run          what the timer runs as root: check, log, and when the score passes, download the
              packages and stage them for systemd's offline-update mode at the next boot; update
-             Flatpaks; build AUR updates from git clones once the repo packages are current
+             Flatpaks; build AUR updates from git clones, one that compiles anything only once
+             the repo packages are current, and install the ones aur_now names at once
 install      what the next boot runs in offline-update mode: install the staged upgrade, reboot
 test-boot    stage a test that boots into offline-update mode, installs nothing and reboots
 status       print the last check, what is staged and the last install
@@ -61,6 +62,7 @@ DEFAULTS = {
     "min_free_esp_mib": "300",
     "stale_days": "30",
     "news_days": "7",
+    "aur_now": "",
 }
 
 # (source, feed, read each item's page, repo name prefix pacman.conf must list for the feed to count)
@@ -801,6 +803,11 @@ def aur_changes(clone, old, new):
     return out
 
 
+def has_build_step(pkgbuild):
+    """Whether a PKGBUILD compiles anything; one with no build() repackages a finished program."""
+    return bool(re.search(r"(?m)^\s*build\s*\(\s*\)", pkgbuild))
+
+
 def sandboxed(d, cmd, timeout=4 * 3600):
     """Run cmd as the build user, with no view of /home and write access to d alone."""
     return sh(["systemd-run", "--quiet", "--wait", "--pipe", "--collect", "--service-type=exec",
@@ -808,6 +815,10 @@ def sandboxed(d, cmd, timeout=4 * 3600):
                "-p", "NoNewPrivileges=yes", "-p", "ProtectSystem=strict", "-p", f"ReadWritePaths={d}",
                "-p", f"WorkingDirectory={d}", "-E", f"HOME={d}", "-E", f"PKGDEST={d}/out",
                "-E", f"SRCDEST={d}/sources", "-E", "LC_ALL=C", "--", *cmd], timeout=timeout)
+
+
+class MissingDeps(RuntimeError):
+    pass
 
 
 def aur_build(base, clone, commit):
@@ -824,7 +835,7 @@ def aur_build(base, clone, commit):
     deps = re.findall(r"(?m)^\s*(?:depends|makedepends|checkdepends) = (.+)$", si.stdout)
     missing = sh(["pacman", "-T"] + deps).stdout.split() if deps else []
     if missing:
-        raise RuntimeError(f"needs {', '.join(missing)} installed first")
+        raise MissingDeps(f"needs {', '.join(missing)} installed first")
     b = sandboxed(d, ["makepkg", "--noconfirm", "--cleanbuild"])
     if b.returncode:
         raise RuntimeError("makepkg failed: " + " ".join((b.stdout + b.stderr).split())[-600:])
@@ -837,10 +848,12 @@ def aur_build(base, clone, commit):
 
 class AurUpdates:
     """Update foreign packages from plain AUR git clones; a change beyond a version bump waits for
-    a person to read it and run aur-approve."""
+    a person to read it and run aur-approve. While a repo upgrade is pending, a package with a build
+    step waits for it, so it builds against the new libraries."""
 
-    def __init__(self):
+    def __init__(self, pending=False):
         self.lines, self.needs_you, self.built = [], [], []
+        self.pending = pending
 
     def run(self):
         foreign = dict(l.split() for l in sh(["pacman", "-Qm"]).stdout.splitlines())
@@ -863,6 +876,11 @@ class AurUpdates:
         for base, names in sorted(bases.items()):
             try:
                 self.update(base, names, foreign, info)
+            except MissingDeps as e:
+                if not self.pending:
+                    self.needs_you.append(f"AUR {base}: {e}")
+                else:
+                    self.lines.append(f"AUR: {base} {e}, so it waits until the repo upgrade is installed")
             except Exception as e:
                 self.needs_you.append(f"AUR {base}: {e}")
 
@@ -874,6 +892,10 @@ class AurUpdates:
         git(clone, "fetch", "--quiet", "origin")
         new = git(clone, "rev-parse", "origin/master").stdout.strip()
         n = names[0]
+        if self.pending and has_build_step(git(clone, "show", f"{new}:PKGBUILD").stdout):
+            self.lines.append(f"AUR: {base} {info[n]['Version']} waits until the repo upgrade is installed, "
+                              "so it builds against the new libraries")
+            return
         built = parse_built(parse_info(sh(["pacman", "-Qi", n]).stdout)[0]["Build Date"])
         old = aur_baseline(base, clone, foreign[n], built)
         approved = ""
@@ -896,9 +918,27 @@ class AurUpdates:
                 shutil.copy2(f, AUR_PKGS)
                 keep.append(os.path.join(AUR_PKGS, os.path.basename(f)))
         shutil.rmtree(os.path.join(AUR_BUILD, base), ignore_errors=True)
-        self.built.append({"base": base, "commit": new, "files": keep})
+        self.built.append({"base": base, "commit": new, "files": keep, "version": info[n]["Version"]})
         self.lines.append(f"AUR: built {base} {info[n]['Version']} from {new[:10]}"
                           + (" (approved by hand)" if approved == new and changes else " (a plain version bump)"))
+
+    def install_now(self, conf):
+        """Install the built packages aur_now names while the system runs; the rest wait for the boot."""
+        for b in [b for b in self.built if b["base"] in conf["aur_now"].split() and b["files"]]:
+            p = sh(["pacman", "-U", "--noconfirm", "--config", conf["pacman_conf"]] + b["files"])
+            if p.returncode:
+                self.lines.append(f"AUR: {b['base']} {b['version']} did not install now, so it waits for the "
+                                  "next boot: " + " ".join(p.stderr.split())[:300])
+                continue
+            self.built.remove(b)
+            write_file(os.path.join(AUR_DIR, f"{b['base']}.built"), b["commit"] + "\n")
+            for f in b["files"]:
+                os.unlink(f)
+            self.lines.append(f"AUR: installed {b['base']} {b['version']} now; a copy that is running keeps "
+                              "its version until it is started again")
+            note_updated([f"arch-autoupdate installed {b['base']} {b['version']} at "
+                          f"{now().astimezone():%Y-%m-%d %H:%M}; a copy that is running keeps its version "
+                          "until it is started again"])
 
 
 def flatpak_update():
@@ -959,12 +999,10 @@ def cmd_run(args):
         a.hold(f"the check itself failed: {e}")
         text = a.report()
     verdict = a.verdict()
-    aur = AurUpdates()
-    if a.pending:
-        aur.lines.append("AUR: updates wait until the repo upgrade is installed, so they build against "
-                         "the new libraries")
-    elif os.path.exists(TESTED):
+    aur = AurUpdates(bool(a.pending))
+    if os.path.exists(TESTED):
         aur.run()
+        aur.install_now(a.conf)
     extra = aur.lines[:]
     if not os.path.exists(TESTED):
         if not staged_here():
