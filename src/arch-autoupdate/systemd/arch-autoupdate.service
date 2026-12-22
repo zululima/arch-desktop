@@ -2,7 +2,7 @@
 Description=Score the pending pacman upgrade and stage it for the next boot when it passes
 Documentation=https://github.com/zululima/arch-desktop/tree/main/src/arch-autoupdate
 Wants=network-online.target
-After=network-online.target
+After=network-online.target arch-autoupdate-aur-now.service
 
 [Service]
 Type=oneshot

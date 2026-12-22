@@ -13,6 +13,7 @@
 | Each new terminal | prints any hold that waits on you, then, once, what the last install or Flatpak update changed, and names `update claude` when something needs judgment (`src/arch-autoupdate/shell/arch-autoupdate.bash`, sourced by `~/.bashrc`) |
 | Each check | builds AUR updates from plain `git clone`s of aur.archlinux.org and stages them for the next boot; one whose PKGBUILD has a `build()` step waits while a repo upgrade is pending |
 | A built AUR package that `aur_now` names | installs at once with `pacman -U`, while the system runs |
+| Each boot, once the network is up, with `arch-autoupdate-aur-now.service` enabled | `arch-autoupdate aur-now` installs a newer build of each package `aur_now` names, so an app that starts at login can wait for it and open as its newest build |
 
 ## Commands
 
@@ -54,6 +55,15 @@ A built package installs at the next boot with the staged upgrade. One that `aur
 which snap-pac brackets with snapshots like any transaction. A copy of the program that is running
 keeps its version until it is started again, and the first new terminal names the install. When
 that install fails, the package stays staged for the next boot.
+
+A check runs 15 minutes after boot, by when an app that starts at login has long been open as the
+old build. `arch-autoupdate-aur-now.service`, when enabled, closes that gap: once the network is up
+at boot it looks for a newer build of each package `aur_now` names, and of no other, and installs
+it. It scores and stages nothing, does nothing while an upgrade is staged, and leaves a package
+with a `build()` step, and anything that needs you, to the check, which waits while it runs. The
+unit stays active once it has run, so a login script can hold an app back until then: it waits
+while `systemctl is-active arch-autoupdate-aur-now.service` prints neither `active` nor `failed`,
+up to a limit of its own, then starts the app.
 
 Weights are at the top of `src/arch-autoupdate/arch-autoupdate`, the threshold in
 `/etc/arch-autoupdate.conf`.

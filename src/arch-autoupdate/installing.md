@@ -11,7 +11,7 @@ needs root. It needs snapper with snap-pac on a btrfs root and `pacman-contrib` 
 | --- | --- | --- |
 | `/usr/local/bin/arch-autoupdate` | `src/arch-autoupdate/arch-autoupdate`, mode 755 | The updater. |
 | `/etc/arch-autoupdate.conf` | `src/arch-autoupdate/arch-autoupdate.conf.in`, mode 644, with `@HOME@` replaced by your home folder, only when the file is missing | Its settings: the score threshold, free space limits, the folders checked for libraries an upgrade removes and the AUR packages that install as soon as they are built. |
-| `/etc/systemd/system/arch-autoupdate.service`, `arch-autoupdate.timer` and `arch-autoupdate-install.service` | `src/arch-autoupdate/systemd/`, mode 644 | The check, its timer and the install at boot. |
+| `/etc/systemd/system/arch-autoupdate.service`, `arch-autoupdate.timer`, `arch-autoupdate-install.service` and `arch-autoupdate-aur-now.service` | `src/arch-autoupdate/systemd/`, mode 644 | The check, its timer, the install at boot and the step that installs a newer build of the packages `aur_now` names at each boot. |
 | `/etc/systemd/system/system-update.target.wants/arch-autoupdate-install.service` | a link to `../arch-autoupdate-install.service` | Makes systemd's offline-update mode run the install. |
 | `/etc/polkit-1/rules.d/50-arch-autoupdate.rules` | `src/arch-autoupdate/50-arch-autoupdate.rules.in`, mode 644, with `@USER@` replaced by your user name | Lets you start the check without a password, and nothing else. |
 | `/etc/sysusers.d/arch-autoupdate.conf` | `src/arch-autoupdate/sysusers.conf`, mode 644 | The `aurbuild` user that AUR packages build as. |
@@ -30,6 +30,9 @@ needs root. It needs snapper with snap-pac on a btrfs root and `pacman-contrib` 
   `aurbuild` user, `systemctl daemon-reload` reads the units, and `systemctl enable --now
   arch-autoupdate.timer` starts the timer. Past the first 15 minutes after boot, enabling it
   starts the first check at once.
+- `systemctl enable arch-autoupdate-aur-now.service` is optional, for a machine whose `aur_now`
+  names an app that starts at login: each boot then installs a newer build of those packages once
+  the network is up, as `src/arch-autoupdate/docs/how-it-works.md` says.
 
 ## Checking it
 
@@ -48,7 +51,8 @@ whether the installed updater is the clone's.
 
 ## Removing it
 
-- `systemctl disable --now arch-autoupdate.timer`.
+- `systemctl disable --now arch-autoupdate.timer`, and `systemctl disable
+  arch-autoupdate-aur-now.service` when it was enabled.
 - When `/system-update` is a link to `/var/lib/arch-autoupdate/staged`, delete the link, or the
   next boot installs the staged upgrade.
 - Delete the files and folders in the table, the link in `system-update.target.wants` included,

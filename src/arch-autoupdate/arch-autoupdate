@@ -7,6 +7,8 @@ run          what the timer runs as root: check, log, and when the score passes,
              Flatpaks; build AUR updates from git clones, one that compiles anything only once
              the repo packages are current, and install the ones aur_now names at once
 install      what the next boot runs in offline-update mode: install the staged upgrade, reboot
+aur-now      what each boot runs once the network is up: install a newer build of each AUR
+             package aur_now names, so an app that starts at login starts as its newest build
 test-boot    stage a test that boots into offline-update mode, installs nothing and reboots
 status       print the last check, what is staged and the last install
 ack          mark a news item as handled so it stops holding the upgrade
@@ -849,11 +851,13 @@ def aur_build(base, clone, commit):
 class AurUpdates:
     """Update foreign packages from plain AUR git clones; a change beyond a version bump waits for
     a person to read it and run aur-approve. While a repo upgrade is pending, a package with a build
-    step waits for it, so it builds against the new libraries."""
+    step waits for it, so it builds against the new libraries. With only, a set of package bases,
+    the rest are left alone and a package with a build step waits for the next check, since none ran
+    to say whether a repo upgrade is pending."""
 
-    def __init__(self, pending=False):
+    def __init__(self, pending=False, only=None):
         self.lines, self.needs_you, self.built = [], [], []
-        self.pending = pending
+        self.pending, self.only = pending, only
 
     def run(self):
         foreign = dict(l.split() for l in sh(["pacman", "-Qm"]).stdout.splitlines())
@@ -865,8 +869,11 @@ class AurUpdates:
         except Exception as e:
             self.lines.append(f"AUR: could not read the AUR ({e}), so no AUR update this time")
             return
-        for n in sorted(set(foreign) - set(info)):
-            self.lines.append(f"AUR: {n} {foreign[n]} is not in the AUR, so nothing updates it")
+        if self.only is not None:
+            info = {n: r for n, r in info.items() if r["PackageBase"] in self.only}
+        else:
+            for n in sorted(set(foreign) - set(info)):
+                self.lines.append(f"AUR: {n} {foreign[n]} is not in the AUR, so nothing updates it")
         bases = {}
         for n, r in info.items():
             if sh(["vercmp", r["Version"], foreign[n]]).stdout.strip() == "1":
@@ -892,9 +899,10 @@ class AurUpdates:
         git(clone, "fetch", "--quiet", "origin")
         new = git(clone, "rev-parse", "origin/master").stdout.strip()
         n = names[0]
-        if self.pending and has_build_step(git(clone, "show", f"{new}:PKGBUILD").stdout):
-            self.lines.append(f"AUR: {base} {info[n]['Version']} waits until the repo upgrade is installed, "
-                              "so it builds against the new libraries")
+        if (self.pending or self.only is not None) and has_build_step(git(clone, "show", f"{new}:PKGBUILD").stdout):
+            self.lines.append(f"AUR: {base} {info[n]['Version']} waits "
+                              + ("for the next check, since it has a build step" if self.only is not None
+                                 else "until the repo upgrade is installed, so it builds against the new libraries"))
             return
         built = parse_built(parse_info(sh(["pacman", "-Qi", n]).stdout)[0]["Build Date"])
         old = aur_baseline(base, clone, foreign[n], built)
@@ -1035,6 +1043,25 @@ def cmd_run(args):
     write_file(os.path.join(STATE_DIR, "last.txt"), text + "\n")
     write_file(os.path.join(STATE_DIR, "last.json"),
                json.dumps({**a.as_json(), "verdict": verdict}, indent=1, default=str))
+
+
+def cmd_aur_now(args):
+    """Install a newer build of each package aur_now names, with no check: it scores and stages
+    nothing, and leaves what needs a person to the next check."""
+    need_root("aur-now")
+    conf = load_conf()
+    only = set(conf["aur_now"].split())
+    skip = ("aur_now names no package" if not only
+            else "pacman is busy (/var/lib/pacman/db.lck)" if os.path.exists("/var/lib/pacman/db.lck")
+            else "an upgrade is staged, and the boot that installs it comes first" if staged_here() else "")
+    if skip:
+        print(f"arch-autoupdate aur-now: {skip}, so nothing installs now", flush=True)
+        return
+    aur = AurUpdates(only=only)
+    aur.run()
+    aur.install_now(conf)
+    log("aur-now", "\n".join([f"arch-autoupdate aur-now {now().astimezone():%Y-%m-%d %H:%M}"] + aur.lines
+                             + [f"left to the next check: {x}" for x in aur.needs_you]))
 
 
 def attention(path, items):
@@ -1227,6 +1254,7 @@ def main():
     c.add_argument("--json", action="store_true")
     sub.add_parser("run", help="check, then download and stage the upgrade when it passes (root)")
     sub.add_parser("install", help="install the staged upgrade in offline-update mode (root)")
+    sub.add_parser("aur-now", help="install a newer build of each AUR package aur_now names (root)")
     sub.add_parser("test-boot", help="stage a test of offline-update mode that installs nothing (root)")
     sub.add_parser("status", help="print the last check, what is staged and the last install")
     k = sub.add_parser("ack", help="mark a news item as handled (root)")
@@ -1238,7 +1266,7 @@ def main():
     args = ap.parse_args()
     {"check": cmd_check, "run": cmd_run, "install": cmd_install, "test-boot": cmd_test_boot,
      "status": cmd_status, "ack": cmd_ack, "aur-approve": cmd_aur_approve,
-     "aur-test": cmd_aur_test}[args.cmd](args)
+     "aur-test": cmd_aur_test, "aur-now": cmd_aur_now}[args.cmd](args)
 
 
 if __name__ == "__main__":

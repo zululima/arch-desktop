@@ -404,7 +404,7 @@ class AurUpdateCase(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
-    def update(self, changes, approved=None, pending=False, pkgbuild=""):
+    def update(self, changes, approved=None, pending=False, pkgbuild="", only=None):
         if approved:
             with open(os.path.join(self.dir, "aur", "foo.approved"), "w") as f:
                 f.write(approved + "\n")
@@ -416,7 +416,7 @@ class AurUpdateCase(unittest.TestCase):
         def git(clone, *args):
             return SimpleNamespace(stdout=pkgbuild if args[0] == "show" else self.NEW + "\n")
 
-        u = aa.AurUpdates(pending)
+        u = aa.AurUpdates(pending, only)
         with mock.patch.object(aa, "sh", side_effect=sh), \
                 mock.patch.object(aa, "git", side_effect=git), \
                 mock.patch.object(aa, "aur_baseline", return_value="0" * 40), \
@@ -541,6 +541,67 @@ class AurInstallNow(AurUpdateCase):
         u = self.install(0, {"aur_now": "", "pacman_conf": "/etc/pacman.conf"})
         self.assertEqual(self.calls, [])
         self.assertEqual(len(u.built), 2)
+
+
+class AurOnlyTheNamed(AurUpdateCase):
+    def test_the_rest_are_left_alone(self):
+        def sh(args, **kw):
+            return SimpleNamespace(stdout="app 1.2.3-1\ngone 0.1-1\nlib 1.2.3-1\n" if args[1] == "-Qm" else "1\n",
+                                   returncode=0)
+
+        reply = json.dumps({"results": [{"Name": n, "Version": "1.3.0-1", "PackageBase": n} for n in ("app", "lib")]})
+        u = aa.AurUpdates(only={"app"})
+        with mock.patch.object(aa, "sh", side_effect=sh), mock.patch.object(aa, "fetch", return_value=reply), \
+                mock.patch.object(u, "update") as update:
+            u.run()
+        self.assertEqual([c.args[0] for c in update.call_args_list], ["app"])
+        self.assertEqual(u.lines, [])
+
+    def test_a_build_step_waits_for_the_next_check(self):
+        built, line = self.update([], pkgbuild=AurWhileRepoUpgradePending.COMPILES, only={"foo"})
+        self.assertFalse(built)
+        self.assertIn("foo 1.3.0-1 waits for the next check, since it has a build step", line)
+
+    def test_no_build_step_builds(self):
+        built, line = self.update([], pkgbuild=AurWhileRepoUpgradePending.REPACKAGES, only={"foo"})
+        self.assertTrue(built)
+        self.assertIn("built foo 1.3.0-1", line)
+
+
+class AurNowCommand(unittest.TestCase):
+    def run_it(self, aur_now="app", staged=False, locked=False):
+        self.conf = {"aur_now": aur_now, "pacman_conf": "/etc/pacman.conf"}
+        self.aur = mock.Mock(lines=["AUR: installed app 1.3.0-1 now"], needs_you=["AUR app: makepkg failed"])
+        with mock.patch.object(aa, "need_root"), mock.patch.object(aa, "load_conf", return_value=self.conf), \
+                mock.patch.object(aa, "staged_here", return_value=staged), \
+                mock.patch.object(aa.os.path, "exists", return_value=locked), \
+                mock.patch.object(aa, "AurUpdates", return_value=self.aur) as self.made, \
+                mock.patch.object(aa, "log") as self.log, mock.patch("builtins.print") as self.printed:
+            aa.cmd_aur_now(None)
+
+    def test_it_installs_what_is_named_and_logs_it(self):
+        self.run_it("app other")
+        self.made.assert_called_once_with(only={"app", "other"})
+        self.aur.run.assert_called_once_with()
+        self.aur.install_now.assert_called_once_with(self.conf)
+        kind, text = self.log.call_args.args
+        self.assertEqual(kind, "aur-now")
+        self.assertIn("AUR: installed app 1.3.0-1 now\nleft to the next check: AUR app: makepkg failed", text)
+
+    def skipped(self, why, **kw):
+        self.run_it(**kw)
+        self.made.assert_not_called()
+        self.log.assert_not_called()
+        self.assertIn(why, self.printed.call_args.args[0])
+
+    def test_nothing_named_does_nothing(self):
+        self.skipped("aur_now names no package", aur_now="")
+
+    def test_a_busy_pacman_is_left_alone(self):
+        self.skipped("pacman is busy", locked=True)
+
+    def test_a_staged_upgrade_goes_first(self):
+        self.skipped("an upgrade is staged", staged=True)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,14 @@
+[Unit]
+Description=Install a newer build of each AUR package aur_now names once the network is up at boot
+Documentation=https://github.com/zululima/arch-desktop/tree/main/src/arch-autoupdate
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# stays active once it has run, so a login script can tell a boot that still waits from one that is done
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/arch-autoupdate aur-now
+
+[Install]
+WantedBy=multi-user.target
