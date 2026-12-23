@@ -5,10 +5,10 @@ holds tools for the desktop it installs. This file is what Claude runs on the ma
 the stick. `src/stick/CLAUDE.md` is what Claude follows on the stick. `src/arch-autoupdate/` is the
 updater the stick offers for the installed system, and `src/arch-autoupdate/CLAUDE.md` is what
 Claude runs when working on it. `src/rustdesk-start-hidden/`, `src/plasma-undim/`,
-`src/steam-shader-tray/`, `src/steam-friends-at-login/` and `src/ds5-rumble-power/` are desktop
-tools, each installed as its `installing.md` says. The stick keeps ai-arch, the repository's name
-until 2026-12-19, in its command, files and folders, such as `ai-arch`, `/etc/ai-arch.conf` and
-`~/.cache/ai-arch-vm`.
+`src/popups-off-fullscreen/`, `src/steam-shader-tray/`, `src/steam-friends-at-login/` and
+`src/ds5-rumble-power/` are desktop tools, each installed as its `installing.md` says. The stick
+keeps ai-arch, the repository's name until 2026-12-19, in its command, files and folders, such as
+`ai-arch`, `/etc/ai-arch.conf` and `~/.cache/ai-arch-vm`.
 
 ## Build a stick
 
@@ -73,8 +73,9 @@ ISO boots the installed disk, which stays in `~/.cache/ai-arch-vm` until the per
 ## Check a change
 
 - `bash -n` and `shellcheck` on every changed script.
-- `node --check` on `src/rustdesk-start-hidden/package/contents/code/main.js`, and on Plasma the
-  check in `src/rustdesk-start-hidden/installing.md`.
+- `node --check` on `package/contents/code/main.js` of `src/rustdesk-start-hidden/` or
+  `src/popups-off-fullscreen/`, and on Plasma the check in that tool's `installing.md`. KWin 6.8.4
+  stops on an object spread, such as `{ ...a }`, that `node --check` lets through.
 - A change under `src/arch-autoupdate/` gets the checks `src/arch-autoupdate/CLAUDE.md` names, which
   `git config core.hooksPath src/arch-autoupdate/githooks` runs before each commit.
 - `cargo build --locked --manifest-path src/plasma-undim/Cargo.toml`, and the same with

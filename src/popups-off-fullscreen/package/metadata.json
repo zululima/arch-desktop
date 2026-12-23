@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Description": "Moves notification popups to another screen, the left one first, while theirs shows a fullscreen window",
+        "EnabledByDefault": false,
+        "Icon": "preferences-desktop-notification",
+        "Id": "popups-off-fullscreen",
+        "License": "AGPL-3.0-or-later",
+        "Name": "Notification popups off the fullscreen screen",
+        "Version": "1"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}
