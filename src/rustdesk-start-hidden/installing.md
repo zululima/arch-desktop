@@ -35,18 +35,20 @@ once it can take sessions.
 
 ## Updating
 
-Copy `src/rustdesk-start-hidden/package/` over the installed folder, then set the key above to
-false, run `qdbus6 org.kde.KWin /KWin reconfigure`, set it to true and run it again, since KWin
-reads a script's code only when it loads it. `diff -r src/rustdesk-start-hidden/package
-~/.local/share/kwin/scripts/rustdesk-start-hidden` shows whether the installed copy is the clone's.
-After a unit changed, copy it again and run `systemctl --user daemon-reload`.
+Copy `src/rustdesk-start-hidden/package/` over the installed folder. KWin reads a script's code only
+when it loads it, so `qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript
+rustdesk-start-hidden`, then `qdbus6 org.kde.KWin /KWin reconfigure`, starts the new code.
+`diff -r src/rustdesk-start-hidden/package ~/.local/share/kwin/scripts/rustdesk-start-hidden` shows
+whether the installed copy is the clone's. After a unit changed, copy it again and run
+`systemctl --user daemon-reload`.
 
 ## Removing it
 
 - `systemctl --user disable --now rustdesk-tray.service rustdesk-server.service`, delete the two
   unit files, then `systemctl --user daemon-reload`.
 - `kwriteconfig6 --file kwinrc --group Plugins --key rustdesk-start-hiddenEnabled --delete`, then
-  `qdbus6 org.kde.KWin /KWin reconfigure`, and delete the script's folder.
+  `qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript rustdesk-start-hidden`, which
+  stops the script at once, and delete its folder.
 - `flatpak permission-remove kde-authorized remote-desktop com.rustdesk.RustDesk` takes back the
   portal's permission, and `flatpak override --user --reset com.rustdesk.RustDesk` the two
   overrides, together with any other user override of RustDesk.
