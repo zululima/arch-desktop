@@ -377,6 +377,38 @@ class AurChanges(unittest.TestCase):
     def test_pkgrel_bump_is_plain(self):
         self.assertEqual(self.changes(self.tree("1.2.3"), self.tree("1.2.3", rel=2)), [])
 
+    def test_a_checksum_bump_in_a_list_of_several_is_plain(self):
+        def tree(ver, a, b):
+            t = self.tree(ver)
+            t["PKGBUILD"] += f"sha256sums_x86_64=('{a}'\n                   \"{b}\")\n"
+            t[".SRCINFO"] += f"\tsha256sums_x86_64 = {a}\n\tsha256sums_x86_64 = {b}\n"
+            return t
+        self.assertEqual(self.changes(tree("1.2.3", "c" * 64, "d" * 64), tree("1.3.0", "e" * 64, "0" * 64)), [])
+
+    def test_a_quoted_or_dotted_pkgrel_is_plain(self):
+        for rel in ("'2'", '"2"', "1.1"):
+            with self.subTest(rel=rel):
+                self.assertEqual(self.changes(self.tree("1.2.3"), self.tree("1.2.3", rel=rel)), [])
+
+    def test_a_pkgrel_that_is_not_a_number_needs_approval(self):
+        for rel in ("2; true", "$(true)", "2 # note", "'2"):
+            with self.subTest(rel=rel):
+                new = {"PKGBUILD": self.pkgbuild("1.2.3", rel), ".SRCINFO": self.srcinfo("1.2.3", 2)}
+                self.assertEqual(self.changes(self.tree("1.2.3"), new),
+                                 ["PKGBUILD: -pkgrel=@N@", f"PKGBUILD: +pkgrel={rel}"])
+
+    def test_an_epoch_that_is_not_a_number_needs_approval(self):
+        old, new = self.tree("1.2.3", extra="epoch=1\n"), self.tree("1.2.3", rel=2, extra="epoch=1; true\n")
+        self.assertEqual(self.changes(old, new), ["PKGBUILD: -epoch=@N@", "PKGBUILD: +epoch=1; true"])
+
+    def test_a_version_with_other_characters_needs_approval(self):
+        new = self.tree("1.3.0; true")
+        self.assertIn("PKGBUILD: +pkgver=1.3.0; true", self.changes(self.tree("1.2.3"), new))
+
+    def test_a_new_source_commit_needs_approval(self):
+        old, new = (self.tree(v, extra=f"_commit={c * 40}\n") for v, c in (("1.2.3", "a"), ("1.3.0", "b")))
+        self.assertEqual(self.changes(old, new), [f"PKGBUILD: -_commit={'a' * 40}", f"PKGBUILD: +_commit={'b' * 40}"])
+
     def test_a_new_install_script_needs_approval(self):
         self.assertEqual(self.changes(self.tree("1.2.3"), self.tree("1.3.0", extra="install=foo.install\n")),
                          ["PKGBUILD: +install=foo.install"])
