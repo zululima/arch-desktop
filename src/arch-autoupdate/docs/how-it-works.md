@@ -42,7 +42,9 @@ a local build that a repo build replaces.
 AUR: an update builds on its own only when its PKGBUILD and .SRCINFO change in nothing but the
 version and checksums since the commit the installed build came from. Anything else, such as a new
 file, dependency, maintainer, build step or source commit, waits for you to read the diff the hold
-names. Builds run with `makepkg` as the `aurbuild` user, with `/home` hidden.
+names. That commit is on record once an update built here is installed or you have approved one, so
+the first update of a package you installed by hand waits for you too. Builds run with `makepkg` as
+the `aurbuild` user, with `/home` hidden.
 
 A package that compiles something, one whose PKGBUILD has a `build()` step, builds only once no
 repo upgrade is pending, so it links against the libraries it will run with. A package with no

@@ -763,21 +763,15 @@ def srcinfo_version(text):
     return (v["epoch"] + ":" if v.get("epoch") else "") + v["pkgver"] + "-" + v.get("pkgrel", "1"), v["pkgver"]
 
 
-def aur_baseline(base, clone, installed, built):
-    """The AUR commit the installed build came from: one approved or built here, else the newest
-    commit whose .SRCINFO has the installed version, else the newest commit before the build date."""
+def aur_baseline(base, clone, new):
+    """The AUR commit on record as built or approved here, when new comes after it; else None."""
     for f in ("built", "approved"):
         try:
             with open(os.path.join(AUR_DIR, f"{base}.{f}")) as fh:
-                return fh.read().strip()
+                c = fh.read().strip()
         except OSError:
-            pass
-    commits = [l.split() for l in git(clone, "log", "--format=%H %ct", "origin/master").stdout.splitlines()]
-    for c, _ in commits:
-        if srcinfo_version(git(clone, "show", f"{c}:.SRCINFO").stdout)[0] == installed:
-            return c
-    for c, ct in commits:
-        if int(ct) <= built.timestamp():
+            continue
+        if c and git(clone, "merge-base", "--is-ancestor", c, new).returncode == 0:
             return c
     return None
 
@@ -909,13 +903,12 @@ class AurUpdates:
                               + ("for the next check, since it has a build step" if self.only is not None
                                  else "until the repo upgrade is installed, so it builds against the new libraries"))
             return
-        built = parse_built(parse_info(sh(["pacman", "-Qi", n]).stdout)[0]["Build Date"])
-        old = aur_baseline(base, clone, foreign[n], built)
+        old = aur_baseline(base, clone, new)
         approved = ""
         if os.path.exists(os.path.join(AUR_DIR, f"{base}.approved")):
             with open(os.path.join(AUR_DIR, f"{base}.approved")) as fh:
                 approved = fh.read().strip()
-        changes = (["no AUR commit matches the installed build"] if old is None
+        changes = (["no record of the commit the installed build came from"] if old is None
                    else aur_changes(clone, old, new))
         if changes and approved != new:
             shown = "; ".join(changes[:6]) + (f"; and {len(changes) - 6} more" if len(changes) > 6 else "")

@@ -423,6 +423,40 @@ class AurChanges(unittest.TestCase):
                          ["changed file foo.install"])
 
 
+class AurBaseline(unittest.TestCase):
+    OLD, OTHER, NEW = "a" * 40, "b" * 40, "f" * 40
+
+    def baseline(self, ancestors=(), **records):
+        def git(clone, *args):
+            self.assertEqual((args[:2], args[3]), (("merge-base", "--is-ancestor"), self.NEW))
+            return SimpleNamespace(returncode=0 if args[2] in ancestors else 1)
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(aa, "AUR_DIR", d), \
+                mock.patch.object(aa, "git", side_effect=git):
+            for kind, commit in records.items():
+                with open(os.path.join(d, f"foo.{kind}"), "w") as f:
+                    f.write(commit + "\n")
+            return aa.aur_baseline("foo", "/clone", self.NEW)
+
+    def test_the_build_on_record_is_the_baseline(self):
+        self.assertEqual(self.baseline([self.OLD, self.OTHER], built=self.OLD, approved=self.OTHER), self.OLD)
+
+    def test_an_approved_commit_is_the_baseline_without_a_build(self):
+        self.assertEqual(self.baseline([self.OLD], approved=self.OLD), self.OLD)
+
+    def test_no_record_gives_no_baseline(self):
+        self.assertIsNone(self.baseline([self.OLD]))
+
+    def test_a_record_the_new_commit_does_not_follow_gives_no_baseline(self):
+        self.assertIsNone(self.baseline([], built=self.OLD))
+
+    def test_an_empty_record_gives_no_baseline(self):
+        self.assertIsNone(self.baseline([""], built=""))
+
+    def test_an_approved_commit_stands_in_for_an_unusable_build_record(self):
+        self.assertEqual(self.baseline([self.OLD], built=self.OTHER, approved=self.OLD), self.OLD)
+
+
 class AurUpdateCase(unittest.TestCase):
     NEW = "f" * 40
 
@@ -436,14 +470,13 @@ class AurUpdateCase(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
-    def update(self, changes, approved=None, pending=False, pkgbuild="", only=None):
+    def update(self, changes, approved=None, pending=False, pkgbuild="", only=None, baseline="0" * 40):
         if approved:
             with open(os.path.join(self.dir, "aur", "foo.approved"), "w") as f:
                 f.write(approved + "\n")
 
         def sh(args, **kw):
-            return SimpleNamespace(stdout="Build Date      : Sat Dec  6 09:31:00 2025\n" if args[1] == "-Qi" else "",
-                                   returncode=0)
+            return SimpleNamespace(stdout="", returncode=0)
 
         def git(clone, *args):
             return SimpleNamespace(stdout=pkgbuild if args[0] == "show" else self.NEW + "\n")
@@ -451,7 +484,7 @@ class AurUpdateCase(unittest.TestCase):
         u = aa.AurUpdates(pending, only)
         with mock.patch.object(aa, "sh", side_effect=sh), \
                 mock.patch.object(aa, "git", side_effect=git), \
-                mock.patch.object(aa, "aur_baseline", return_value="0" * 40), \
+                mock.patch.object(aa, "aur_baseline", return_value=baseline), \
                 mock.patch.object(aa, "aur_changes", return_value=changes), \
                 mock.patch.object(aa, "aur_build", return_value=[]) as build:
             try:
@@ -471,6 +504,17 @@ class AurApproval(AurUpdateCase):
         built, msg = self.update(["PKGBUILD: +install=foo.install"])
         self.assertFalse(built)
         self.assertIn("sudo arch-autoupdate aur-approve foo", msg)
+
+    def test_an_update_with_no_baseline_does_not_build(self):
+        built, msg = self.update([], baseline=None)
+        self.assertFalse(built)
+        self.assertIn("no record of the commit the installed build came from", msg)
+        self.assertIn(os.path.join(self.dir, "aur", "foo", "PKGBUILD"), msg)
+        self.assertIn("sudo arch-autoupdate aur-approve foo", msg)
+
+    def test_approval_builds_an_update_with_no_baseline(self):
+        built, _ = self.update([], approved=self.NEW, baseline=None)
+        self.assertTrue(built)
 
     def test_approval_of_an_older_commit_does_not_build(self):
         built, _ = self.update(["PKGBUILD: +install=foo.install"], approved="e" * 40)
