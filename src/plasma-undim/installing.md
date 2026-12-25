@@ -26,7 +26,7 @@ install in `~/.local/.crates.toml` and `~/.local/.crates2.json`. The script goes
 again after a `git pull`:
 
 ```bash
-cargo install --path plasma-undim --root ~/.local && \
+cargo install --path src/plasma-undim --root ~/.local && \
   install -m 755 src/plasma-undim/plasma-undim ~/.local/bin/plasma-undim && \
   install -D -m 644 src/plasma-undim/plasma-undim.service \
     ~/.config/systemd/user/plasma-undim.service && \

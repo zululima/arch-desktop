@@ -1,0 +1,14 @@
+[Unit]
+Description=Tray icon that names the processes using the most CPU, memory, GPU, disk and network
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/resource-tray
+Restart=on-failure
+RestartSec=5
+# A System Monitor opened from the icon stays open when the service stops.
+KillMode=process
+
+[Install]
+WantedBy=graphical-session.target

@@ -17,7 +17,7 @@ the install in `~/.local/.crates.toml` and `~/.local/.crates2.json`. Run from th
 of arch-desktop, and again after a `git pull`:
 
 ```bash
-cargo install --path ds5-rumble-power --root ~/.local
+cargo install --path src/ds5-rumble-power --root ~/.local
 ```
 
 ## Holding it for one game

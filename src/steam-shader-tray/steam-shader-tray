@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Tray icon that shows when Steam processes shaders, or has shader work left."""
+"""Tray icon that shows while Steam, or the tray itself, processes shaders."""
 import json
 import os
 import re
@@ -47,7 +47,8 @@ NOTIFICATIONS = "org.freedesktop.Notifications"
 
 LINE = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] (.*)$")
 PROGRESS = re.compile(r"Still replaying (\d+) \((\d+)%, (\d+)/(\d+)\)")
-NEW_DATA = re.compile(r"Committed bucket \d+ \(AppID (\d+)\) from (\d+) to (\d+)\.")
+NEW_DATA = re.compile(r"Committed bucket (\d+) \(AppID \d+\) from (\d+) to (\d+)\.")
+NEW_FILE = re.compile(r"Committed bucket (\d+) \(AppID (\d+)\) contains file 'fozpipelines")
 STARTED = re.compile(r"Starting replay of FOZ databases for AppID (\d+)")
 COMPLETED = re.compile(r"\[ App ID (\d+) \] fossilize_replay completed")
 JOB_STARTED = re.compile(r"Starting processing job for app (\d+)!")
@@ -81,6 +82,7 @@ class Tray:
         self.passes = self.saved.get("passes", {})
         self.last = self.saved.get("last", "")
         self.jobs = set()
+        self.buckets = set()
         self.captured = set()
         self.own = None
         self.own_app = None
@@ -177,10 +179,19 @@ class Tray:
             app["progress"] = [int(x) for x in m.groups()[1:]]
             app["at"] = when
             return
+        # Only pipeline files get a pass. The other new data, such as the
+        # NVIDIA driver's ready-made cache, is used as it comes.
         m = NEW_DATA.search(message)
-        if m and m.group(2) != m.group(3):
-            self.apps[m.group(1)] = {"state": "unfinished", "at": when}
-            self.tried.pop(m.group(1), None)
+        if m:
+            if m.group(2) != m.group(3):
+                self.buckets.add(m.group(1))
+            return
+        m = NEW_FILE.search(message)
+        if m:
+            if m.group(1) in self.buckets:
+                self.buckets.discard(m.group(1))
+                self.apps[m.group(2)] = {"state": "unfinished", "at": when}
+                self.tried.pop(m.group(2), None)
             return
         m = STARTED.search(message)
         if m:
@@ -228,8 +239,6 @@ class Tray:
     def describe(self, appid, figures=True):
         progress = self.apps.get(appid, {}).get("progress")
         name = self.app_name(appid) or f"App {appid}"
-        if self.tried.get(appid) == 0:
-            return f"{name}: processed during the game, Steam checks it when the game exits"
         if not progress or not figures:
             return name
         return f"{name}: {progress[0]}%, {progress[1]}/{progress[2]}"
@@ -380,11 +389,19 @@ class Tray:
         self.carry_on(self.capture(replays), games, pausers)
         self.save_state()
         running = {appid for appid in replays.values() if appid}
+        # Steam still merges what a pass wrote after its processes have ended.
+        if self.steam_job_open():
+            running.update(
+                appid
+                for appid in self.jobs
+                if self.apps.get(appid, {}).get("state") == "unfinished" and self.app_name(appid)
+            )
         left = sorted(
             appid
             for appid, app in self.apps.items()
             if app.get("state") == "unfinished"
             and appid not in running
+            and self.tried.get(appid) != 0
             and self.app_name(appid)
         )
         if running:
@@ -416,22 +433,10 @@ class Tray:
                     "title": "Steam is processing shaders",
                     "text": "\n".join(lines) + "\nWait before pressing Play.",
                 }
-        elif left:
-            view = {
-                "status": "Active",
-                "icon": "paused",
-                "title": "Shader processing not finished",
-                "text": "\n".join(self.describe(appid) for appid in left)
-                + "\nSteam is not processing shaders now. Play processes what is left first.",
-            }
         else:
-            view = {
-                "status": "Passive",
-                "icon": "idle",
-                "title": "Shaders processed",
-                "text": "No game has shader processing left.",
-            }
-        self.shown = running | set(left)
+            view = {"status": "Passive", "icon": "idle", "title": "", "text": ""}
+        if running:
+            self.shown = running | set(left)
         if self.finished:
             self.notify_done(self.finished)
             self.finished = []
@@ -450,8 +455,8 @@ class Tray:
         return True
 
     def show_item(self):
-        # The item gets a bus connection of its own, closed when nothing is
-        # left, since Plasma lists even a Passive item among its hidden icons.
+        # The item gets a bus connection of its own, closed when no pass runs,
+        # since Plasma lists even a Passive item among its hidden icons.
         address = Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION, None)
         self.item = Gio.DBusConnection.new_for_address_sync(
             address,

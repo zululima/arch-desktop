@@ -1,0 +1,20 @@
+[package]
+name = "resource-tray"
+version = "1.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+description = "Tray icon whose tooltip names the processes that use the most CPU, memory, GPU, disk and network"
+repository = "https://github.com/zululima/arch-desktop"
+
+[[bin]]
+name = "resource-tray"
+path = "main.rs"
+
+[dependencies]
+ksni = { version = "0.4", features = ["blocking"] }
+nvml-wrapper = "0.12"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
