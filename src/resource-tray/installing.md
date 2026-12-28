@@ -29,11 +29,11 @@ cargo install --locked --path src/resource-tray --root ~/.local && \
   systemctl --user restart resource-tray.service
 ```
 
-`resource-tray --print` prints the tooltip's text once, 3 seconds after it starts, and exits.
+`resource-tray --print` prints the tooltip's text once, 10 seconds after it starts, and exits.
 
 ## How it counts
 
-Every 3 seconds it adds up what each program's processes used since the last count, and names up to
+Every 10 seconds it adds up what each program's processes used since the last count, and names up to
 three programs a row, fewer when long names fill the row.
 
 - CPU: 100% is every processor thread busy.
@@ -48,9 +48,14 @@ three programs a row, fewer when long names fill the row.
   programs' figures are MiB/s, from Plasma's counter. Traffic it cannot tie to a process is in the
   total and not named.
 
-The icon shows the row with the highest percentage. RAM counts only from 70% up, since memory in use
-slows nothing before it runs short. The tooltip's colors are picked for a dark theme and are pale on
-a light one.
+The icon comes up when a row reaches 70% and shows the highest. It turns red at 90%. A row keeps its
+color until it falls 10 points below where the color began, so the icon goes once every row is under
+60%.
+
+The tooltip keeps one size, so that it does not jump while its figures change: its widest line is
+filled with blanks to one width, and the programs are cut to fit it. The widths are those of Noto
+Sans, Plasma's default font, and a wider font can still wrap. Its colors are picked for a dark theme
+and are pale on a light one.
 
 A program goes by its own name in place of the one that runs it: a Windows game's instead of Wine's,
 a script's instead of Python's.
