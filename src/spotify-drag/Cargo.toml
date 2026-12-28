@@ -1,0 +1,20 @@
+[package]
+name = "spotify-drag"
+version = "1.0.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+description = "Move Spotify's window on Linux by its own top row"
+repository = "https://github.com/zululima/arch-desktop"
+
+[lib]
+crate-type = ["cdylib"]
+path = "lib.rs"
+
+[dependencies]
+libc = "0.2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
