@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Tray icon whose tooltip names the processes that use the most CPU, memory,
-//! GPU, disk and network. A click opens Plasma's System Monitor.
+//! Tray icon that shows the busiest of CPU, memory, GPU, disk and network in
+//! percent, and whose tooltip names the processes that use the most of each. A
+//! click opens Plasma's System Monitor.
+
+mod icon;
 
 use std::collections::HashMap;
 use std::fs;
@@ -22,8 +25,12 @@ const NAME_LENGTH: usize = 22;
 const ONE_LINE: usize = 50;
 const TWO_LINES: usize = 85;
 const MIB: f64 = 1024.0 * 1024.0;
+/// Percentages from which a resource is busy and from which it is full.
+const BUSY: u32 = 70;
+const FULL: u32 = 90;
 /// Plasma's own per-process network counter, which has the capability to see packets.
 const NETWORK_HELPER: &str = "/usr/lib/ksysguard/ksgrd_network_helper";
+const GAUGE: &str = "speedometer-symbolic";
 
 #[derive(Default)]
 struct Usage {
@@ -42,13 +49,47 @@ struct Seen {
     io: u64,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Totals {
     at: Instant,
     cpu_busy: u64,
     cpu_all: u64,
     disk: u64,
-    network: u64,
+    /// Milliseconds each disk has spent working.
+    disk_busy: HashMap<String, u64>,
+    received: u64,
+    sent: u64,
+    /// Bytes a second the network cards can carry each way, 0 when none says,
+    /// as on Wi-Fi.
+    link: f64,
+}
+
+struct Resource {
+    name: &'static str,
+    percent: Option<u32>,
+    rate: String,
+}
+
+impl Resource {
+    fn new(name: &'static str, percent: Option<f64>, rate: String) -> Self {
+        Self { name, percent: percent.map(|p| p.clamp(0.0, 100.0).round() as u32), rate }
+    }
+
+    /// Such as `CPU 24%` or `Disk 12%, 7.7 MiB/s`.
+    fn title(&self) -> String {
+        let percent = self.percent.map(|percent| format!("{percent}%"));
+        let amounts: Vec<String> =
+            percent.into_iter().chain(Some(self.rate.clone()).filter(|r| !r.is_empty())).collect();
+        format!("{} {}", self.name, amounts.join(", "))
+    }
+}
+
+/// What the icon shows: a resource's name and percentage.
+type Peak = (&'static str, u32);
+
+struct Reading {
+    peak: Option<Peak>,
+    text: String,
 }
 
 struct Sampler {
@@ -67,13 +108,14 @@ impl Sampler {
         Self { seen: HashMap::new(), last: None, nvml: Nvml::init().ok(), gpu_at: 0, traffic }
     }
 
-    /// The tooltip's heading and text, or nothing on the first call, which has
-    /// no earlier sample to compare with.
-    fn sample(&mut self) -> Option<(String, String)> {
+    /// What the icon and the tooltip show, or nothing on the first call, which
+    /// has no earlier sample to compare with.
+    fn sample(&mut self) -> Option<Reading> {
         let now = totals();
-        let previous = self.last.replace(now);
-        let cpu_all = previous.map_or(1, |p| now.cpu_all.saturating_sub(p.cpu_all).max(1)) as f64;
-        let seconds = previous.map_or(1.0, |p| (now.at - p.at).as_secs_f64());
+        let previous = self.last.replace(now.clone());
+        let cpu_all =
+            previous.as_ref().map_or(1, |p| now.cpu_all.saturating_sub(p.cpu_all).max(1)) as f64;
+        let seconds = previous.as_ref().map_or(1.0, |p| (now.at - p.at).as_secs_f64());
         let traffic = std::mem::take(&mut *self.traffic.lock().unwrap());
         let mut usage: HashMap<String, Usage> = HashMap::new();
         let mut seen = HashMap::new();
@@ -102,26 +144,39 @@ impl Sampler {
         self.seen = seen;
         let previous = previous?;
 
-        let percent = |value: f64| format!("{value:.0}%");
-        let gpu = self.gpu(&mut usage);
+        let share = |value: f64| format!("{value:.0}%");
+        let rate = |bytes: u64| format!("{} MiB/s", mebibytes(bytes as f64 / seconds));
         let cpu = 100.0 * now.cpu_busy.saturating_sub(previous.cpu_busy) as f64 / cpu_all;
-        let disk = mebibytes(now.disk.saturating_sub(previous.disk) as f64 / seconds);
-        let network = mebibytes(now.network.saturating_sub(previous.network) as f64 / seconds);
+        let (memory, memory_all) = memory_used();
+        let gpu = self.gpu(&mut usage);
+        let disk_busy = now.disk_busy.iter().filter_map(|(disk, busy)| {
+            Some(busy.saturating_sub(*previous.disk_busy.get(disk)?) as f64 / seconds / 10.0)
+        });
+        let received = now.received.saturating_sub(previous.received);
+        let sent = now.sent.saturating_sub(previous.sent);
+        let link = received.max(sent) as f64 / seconds / now.link;
 
-        let mut heading = format!("CPU {cpu:.0}%, memory {:.0}%", memory_used());
+        let cpu = Resource::new("CPU", Some(cpu), String::new());
+        let ram = Resource::new("RAM", Some(100.0 * memory / memory_all), String::new());
+        let gpu = gpu.map(|busy| Resource::new("GPU", Some(f64::from(busy)), String::new()));
+        let disk = rate(now.disk.saturating_sub(previous.disk));
+        let disk = Resource::new("Disk", disk_busy.reduce(f64::max), disk);
+        let link = (now.link > 0.0).then_some(100.0 * link);
+        let network = Resource::new("Network", link, rate(received + sent));
+
+        let of_memory = |value: f64| share(100.0 * value / memory_all);
         let mut lines = vec![
-            line("CPU", &usage, |u| u.cpu, 1.0, percent, TWO_LINES),
-            line("Memory", &usage, |u| u.memory, MIB, bytes, TWO_LINES),
+            line(&cpu, &usage, |u| u.cpu, 1.0, share, TWO_LINES),
+            line(&ram, &usage, |u| u.memory, 0.01 * memory_all, of_memory, TWO_LINES),
         ];
-        if let Some(gpu) = gpu {
-            heading += &format!(", GPU {gpu}%");
-            lines.push(line("GPU", &usage, |u| u.gpu, 1.0, percent, TWO_LINES));
+        if let Some(gpu) = &gpu {
+            lines.push(line(gpu, &usage, |u| u.gpu, 1.0, share, TWO_LINES));
         }
-        let disk = format!("Disk {disk} MiB/s");
         lines.push(line(&disk, &usage, |u| u.disk, 0.1 * MIB, mebibytes, ONE_LINE));
-        let network = format!("Network {network} MiB/s");
         lines.push(line(&network, &usage, |u| u.network, 0.1 * MIB, mebibytes, ONE_LINE));
-        Some((heading, lines.join("<br>")))
+        let resources: Vec<Resource> =
+            [Some(cpu), Some(ram), gpu, Some(disk), Some(network)].into_iter().flatten().collect();
+        Some(Reading { peak: busiest(&resources), text: lines.join("<br>") })
     }
 
     /// Adds each process's share of the NVIDIA card's time, and returns how
@@ -148,10 +203,29 @@ impl Sampler {
     }
 }
 
+/// The resource with the highest percentage. Memory counts only once it is
+/// busy, since it slows nothing before it runs short.
+fn busiest(resources: &[Resource]) -> Option<Peak> {
+    resources
+        .iter()
+        .filter_map(|resource| Some((resource.name, resource.percent?)))
+        .filter(|(name, percent)| *name != "RAM" || *percent >= BUSY)
+        .reduce(|most, next| if next.1 > most.1 { next } else { most })
+}
+
+/// The color a percentage has on the icon and, brighter, in the tooltip.
+fn colors(percent: u32) -> ([u8; 3], &'static str) {
+    match percent {
+        FULL.. => ([0xc6, 0x28, 0x37], "#ff6b78"),
+        BUSY.. => ([0xb3, 0x54, 0x00], "#ff9a3c"),
+        _ => ([0x1c, 0x7a, 0x43], "#3ecf7a"),
+    }
+}
+
 /// One resource's line: its name and the processes that use the most of it, as
 /// many as `room` letters hold.
 fn line(
-    title: &str,
+    resource: &Resource,
     usage: &HashMap<String, Usage>,
     value: impl Fn(&Usage) -> f64,
     least: f64,
@@ -161,6 +235,7 @@ fn line(
     let mut users: Vec<_> =
         usage.iter().map(|(name, u)| (value(u), name)).filter(|(v, _)| *v >= least).collect();
     users.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(b.1)));
+    let title = resource.title();
     let mut text = String::new();
     for (value, name) in users.into_iter().take(TOP) {
         let next = format!(" {} {},", shorten(name), format(value));
@@ -171,9 +246,13 @@ fn line(
     }
     // Plasma draws the text as HTML.
     let text = text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-    match text.strip_suffix(',') {
-        Some(text) => format!("<b>{title}:</b>{text}"),
-        None => format!("<b>{title}</b>"),
+    let (title, text) = match text.strip_suffix(',') {
+        Some(text) => (format!("<b>{title}:</b>"), text),
+        None => (format!("<b>{title}</b>"), ""),
+    };
+    match resource.percent {
+        Some(percent) => format!("<font color=\"{}\">{title}</font>{text}", colors(percent).1),
+        None => title + text,
     }
 }
 
@@ -187,14 +266,6 @@ fn shorten(name: &str) -> String {
 fn mebibytes(value: f64) -> String {
     let value = value / MIB;
     if value >= 10.0 { format!("{value:.0}") } else { format!("{value:.1}") }
-}
-
-fn bytes(value: f64) -> String {
-    if value >= 1024.0 * MIB {
-        format!("{:.1} GiB", value / 1024.0 / MIB)
-    } else {
-        format!("{:.0} MiB", value / MIB)
-    }
 }
 
 fn read(path: &str) -> String {
@@ -231,10 +302,12 @@ fn own_memory(pid: u32) -> f64 {
     (field(&status, "RssAnon:") + field(&status, "VmSwap:")) as f64 * 1024.0
 }
 
-fn memory_used() -> f64 {
+/// Bytes of memory in use, and all there is.
+fn memory_used() -> (f64, f64) {
     let memory = read("/proc/meminfo");
-    let total = field(&memory, "MemTotal:").max(1) as f64;
-    100.0 * (1.0 - field(&memory, "MemAvailable:") as f64 / total)
+    let total = field(&memory, "MemTotal:").max(1);
+    let used = total.saturating_sub(field(&memory, "MemAvailable:"));
+    (used as f64 * 1024.0, total as f64 * 1024.0)
 }
 
 fn totals() -> Totals {
@@ -253,25 +326,42 @@ fn totals() -> Totals {
 
     // Only real hardware: partitions, zram, VPN tunnels and bridges would
     // count the same bytes again.
-    let disk = read("/proc/diskstats")
-        .lines()
-        .filter_map(|line| {
-            let fields: Vec<&str> = line.split_whitespace().collect();
-            Path::new(&format!("/sys/block/{}/device", fields.get(2)?)).exists().then_some(())?;
-            Some(fields.get(5)?.parse::<u64>().ok()? + fields.get(9)?.parse::<u64>().ok()?)
-        })
-        .sum::<u64>()
-        * 512;
-    let network = read("/proc/net/dev")
-        .lines()
-        .filter_map(|line| {
-            let (name, counts) = line.split_once(':')?;
-            Path::new(&format!("/sys/class/net/{}/device", name.trim())).exists().then_some(())?;
-            let counts: Vec<&str> = counts.split_whitespace().collect();
-            Some(counts.first()?.parse::<u64>().ok()? + counts.get(8)?.parse::<u64>().ok()?)
-        })
-        .sum();
-    Totals { at: Instant::now(), cpu_busy: cpu_all - idle, cpu_all, disk, network }
+    let mut now = Totals {
+        at: Instant::now(),
+        cpu_busy: cpu_all - idle,
+        cpu_all,
+        disk: 0,
+        disk_busy: HashMap::new(),
+        received: 0,
+        sent: 0,
+        link: 0.0,
+    };
+    for line in read("/proc/diskstats").lines() {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        let number = |index: usize| fields.get(index)?.parse::<u64>().ok();
+        if let (Some(name), Some(read), Some(written), Some(busy)) =
+            (fields.get(2), number(5), number(9), number(12))
+            && Path::new(&format!("/sys/block/{name}/device")).exists()
+        {
+            now.disk += (read + written) * 512;
+            now.disk_busy.insert(name.to_string(), busy);
+        }
+    }
+    for line in read("/proc/net/dev").lines() {
+        let Some((name, counts)) = line.split_once(':') else { continue };
+        let card = format!("/sys/class/net/{}", name.trim());
+        let counts: Vec<u64> = counts.split_whitespace().filter_map(|n| n.parse().ok()).collect();
+        if let (Some(received), Some(sent)) = (counts.first(), counts.get(8))
+            && Path::new(&format!("{card}/device")).exists()
+        {
+            now.received += received;
+            now.sent += sent;
+            // In megabits, and -1 or no answer when the card has no link.
+            let speed = read(&format!("{card}/speed")).trim().parse().unwrap_or(0.0);
+            now.link += f64::max(speed, 0.0) * 1e6 / 8.0;
+        }
+    }
+    now
 }
 
 fn display_name(pid: u32, comm: &str) -> String {
@@ -353,8 +443,14 @@ fn count_traffic(traffic: &Mutex<HashMap<u32, u64>>) {
 }
 
 struct Icon {
-    heading: String,
+    peak: Option<Peak>,
     text: String,
+}
+
+impl Icon {
+    fn heading(&self) -> String {
+        self.peak.map_or("Measuring...".into(), |(name, percent)| format!("Busiest: {name} {percent}%"))
+    }
 }
 
 impl ksni::Tray for Icon {
@@ -367,12 +463,24 @@ impl ksni::Tray for Icon {
     fn category(&self) -> ksni::Category {
         ksni::Category::Hardware
     }
+    // A name would win over the drawn icon.
     fn icon_name(&self) -> String {
-        "speedometer-symbolic".into()
+        if self.peak.is_some() { String::new() } else { GAUGE.into() }
+    }
+    fn icon_pixmap(&self) -> Vec<ksni::Icon> {
+        let Some((name, percent)) = self.peak else { return Vec::new() };
+        let name = if name == "Network" { "NET".into() } else { name.to_uppercase() };
+        [1, 2, 3]
+            .map(|scale| {
+                let (side, data) = icon::draw(&name, percent, colors(percent).0, scale);
+                ksni::Icon { width: side as i32, height: side as i32, data }
+            })
+            .into()
     }
     fn tool_tip(&self) -> ksni::ToolTip {
         ksni::ToolTip {
-            title: self.heading.clone(),
+            icon_name: GAUGE.into(),
+            title: self.heading(),
             description: self.text.clone(),
             ..Default::default()
         }
@@ -388,25 +496,34 @@ impl ksni::Tray for Icon {
     }
 }
 
+/// The tooltip's text without its HTML tags.
+fn plain(text: &str) -> String {
+    let text = text.replace("<br>", "\n");
+    let mut parts = text.split('<');
+    let first = parts.next().unwrap_or("").to_string();
+    parts.fold(first, |all, part| all + part.split_once('>').map_or("", |(_, after)| after))
+}
+
 fn main() {
     let mut sampler = Sampler::new();
     if std::env::args().nth(1).as_deref() == Some("--print") {
         sampler.sample();
         thread::sleep(TICK);
-        let (heading, text) = sampler.sample().unwrap_or_default();
-        println!("{heading}\n{}", text.replace("<br>", "\n").replace("<b>", "").replace("</b>", ""));
+        if let Some(Reading { peak, text }) = sampler.sample() {
+            println!("{}\n{}", Icon { peak, text: String::new() }.heading(), plain(&text));
+        }
         return;
     }
-    let icon = Icon { heading: "Measuring...".into(), text: String::new() };
+    let icon = Icon { peak: None, text: String::new() };
     // At login the tray itself may not be up yet.
     let handle = icon.assume_sni_available(true).spawn().unwrap_or_else(|error| {
         eprintln!("resource-tray: {error}");
         exit(1);
     });
     loop {
-        if let Some((heading, text)) = sampler.sample() {
+        if let Some(Reading { peak, text }) = sampler.sample() {
             let shown = handle.update(|icon| {
-                icon.heading = heading;
+                icon.peak = peak;
                 icon.text = text;
             });
             if shown.is_none() {
@@ -427,12 +544,38 @@ mod tests {
         for (name, disk) in [("a-program-with-a-long-name", 124.0), ("b&b", 7.0), ("c", 0.5), ("d", 0.01)] {
             usage.insert(name.to_string(), Usage { disk: disk * MIB, ..Usage::default() });
         }
-        let line = |room| line("Disk", &usage, |u| u.disk, 0.1 * MIB, mebibytes, room);
-        assert_eq!(line(50), "<b>Disk:</b> a-program-with-a-lo... 124, b&amp;b 7.0, c 0.5");
-        assert_eq!(line(41), "<b>Disk:</b> a-program-with-a-lo... 124, b&amp;b 7.0");
-        assert_eq!(line(40), "<b>Disk:</b> a-program-with-a-lo... 124");
-        usage.clear();
-        assert_eq!(super::line("Disk", &usage, |u| u.disk, 0.1, mebibytes, 50), "<b>Disk</b>");
+        let disk = |percent| Resource::new("Disk", percent, String::new());
+        let line = |room| plain(&line(&disk(Some(7.0)), &usage, |u| u.disk, 0.1 * MIB, mebibytes, room));
+        assert_eq!(line(53), "Disk 7%: a-program-with-a-lo... 124, b&amp;b 7.0, c 0.5");
+        assert_eq!(line(44), "Disk 7%: a-program-with-a-lo... 124, b&amp;b 7.0");
+        assert_eq!(line(43), "Disk 7%: a-program-with-a-lo... 124");
+        let none = HashMap::new();
+        let idle = |percent| super::line(&disk(percent), &none, |u| u.disk, 0.1, mebibytes, 50);
+        assert_eq!(idle(Some(95.4)), "<font color=\"#ff6b78\"><b>Disk 95%</b></font>");
+    }
+
+    #[test]
+    fn titles() {
+        let title = |percent, rate: &str| Resource::new("Disk", percent, rate.into()).title();
+        assert_eq!(title(Some(12.4), "7.7 MiB/s"), "Disk 12%, 7.7 MiB/s");
+        assert_eq!(title(Some(104.0), ""), "Disk 100%");
+        assert_eq!(title(None, "7.7 MiB/s"), "Disk 7.7 MiB/s");
+    }
+
+    #[test]
+    fn the_icon_shows_the_busiest() {
+        let peak = |cpu, ram, network| {
+            busiest(&[
+                Resource::new("CPU", Some(cpu), String::new()),
+                Resource::new("RAM", Some(ram), String::new()),
+                Resource::new("Network", network, String::new()),
+            ])
+        };
+        assert_eq!(peak(24.0, 61.0, Some(3.0)), Some(("CPU", 24)));
+        assert_eq!(peak(24.0, 70.0, None), Some(("RAM", 70)));
+        assert_eq!(peak(95.0, 92.0, None), Some(("CPU", 95)));
+        assert_eq!(peak(24.0, 61.0, Some(24.0)), Some(("CPU", 24)));
+        assert_eq!(peak(24.0, 61.0, Some(88.0)), Some(("Network", 88)));
     }
 
     #[test]

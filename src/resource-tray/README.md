@@ -1,16 +1,18 @@
 # resource-tray
 
-A tray icon for KDE Plasma whose tooltip names the processes that use the most
-CPU, memory, GPU, disk and network, so you can tell what to stop when the PC is
-slow. A click opens Plasma's System Monitor, which can quit them.
+A tray icon for KDE Plasma that shows what the PC is busiest with, such as
+`CPU 42%`, on a tile that is green, orange from 70% and red from 90%. Its
+tooltip names the processes that use the most CPU, memory, GPU, disk and
+network, so you can tell what to stop when the PC is slow. A click opens
+Plasma's System Monitor, which can quit them.
 
 ```text
-CPU 24%, memory 45%, GPU 45%
-CPU: chrome 10%, syncthing 2%, steamwebhelper 2%
-Memory: gpu-screen-recorder 5.9 GiB, chrome 1.3 GiB, firefox 1.3 GiB
-GPU: kwin_wayland 10%, Xwayland 4%, chrome 3%
-Disk 12 MiB/s: chrome 11, syncthing 6.9, claude 0.8
-Network 1.3 MiB/s: chrome 0.7
+Busiest: CPU 42%
+CPU 42%: yarn-3 15%, plutonium-bootstrap... 7%, kwin_wayland 4%
+RAM 59%: gpu-screen-recorder 24%, firefox 5%, claude-desktop 3%
+GPU 27%: plutonium-bootstrap... 18%, gpu-screen-recorder 7%, kwin_wayland 7%
+Disk 10%, 60 MiB/s: yarn-3 106, plasmashell 1.0
+Network 0%, 0.0 MiB/s
 ```
 
 [installing.md](installing.md) says what it needs, how it counts and how to

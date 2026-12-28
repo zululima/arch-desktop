@@ -1,7 +1,8 @@
 # Installing resource-tray
 
-resource-tray is one Rust program, `src/resource-tray/main.rs`, that a systemd user service,
-`src/resource-tray/resource-tray.service`, keeps running in the graphical session.
+resource-tray is one Rust program, `src/resource-tray/main.rs` with its icon in `icon.rs` beside it,
+that a systemd user service, `src/resource-tray/resource-tray.service`, keeps running in the
+graphical session.
 
 ## What it needs
 
@@ -36,12 +37,20 @@ Every 3 seconds it adds up what each program's processes used since the last cou
 three programs a row, fewer when long names fill the row.
 
 - CPU: 100% is every processor thread busy.
-- Memory: what only that program holds, in memory or swap, which stopping it frees. Memory it shares
-  with others and memory on the graphics card are not in it.
+- RAM: 100% is all of the PC's memory. A program's share is what only it holds, in memory or swap,
+  which stopping it frees. Memory it shares with others and memory on the graphics card are not in
+  it.
 - GPU: the share of the card's time that NVIDIA's driver gives for each process.
-- Disk: bytes read from and written to the disks. Linux hides those of other users' processes, such
-  as root's, so they are in the row's total and not named.
-- Network: Plasma's counter. Traffic it cannot tie to a process is in the total and not named.
+- Disk: the percentage is the time the busiest disk spent working, and the programs' figures are the
+  MiB/s they read and write. Linux hides those of other users' processes, such as root's, so they
+  are in the row's total and not named.
+- Network: the percentage is of what the network cable can carry one way, and Wi-Fi gets none. The
+  programs' figures are MiB/s, from Plasma's counter. Traffic it cannot tie to a process is in the
+  total and not named.
+
+The icon shows the row with the highest percentage. RAM counts only from 70% up, since memory in use
+slows nothing before it runs short. The tooltip's colors are picked for a dark theme and are pale on
+a light one.
 
 A program goes by its own name in place of the one that runs it: a Windows game's instead of Wine's,
 a script's instead of Python's.
