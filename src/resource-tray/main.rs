@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use ksni::blocking::TrayMethods;
+use ksni::blocking::{Handle, TrayMethods};
 use nvml_wrapper::Nvml;
 use nvml_wrapper::enum_wrappers::device::Sampling;
 use nvml_wrapper::enums::device::SampleValue;
@@ -563,17 +563,14 @@ fn count_traffic(traffic: &Mutex<HashMap<u32, u64>>) {
 }
 
 struct Icon {
-    peak: Option<Peak>,
+    peak: Peak,
     text: String,
 }
 
-impl Icon {
-    fn heading(&self) -> String {
-        match self.peak {
-            Some((name, percent, _)) => format!("Busiest: {name} {percent}%"),
-            None if self.text.is_empty() => "Measuring...".into(),
-            None => "Nothing is busy".into(),
-        }
+fn heading(peak: Option<Peak>) -> String {
+    match peak {
+        Some((name, percent, _)) => format!("Busiest: {name} {percent}%"),
+        None => "Nothing is busy".into(),
     }
 }
 
@@ -587,16 +584,8 @@ impl ksni::Tray for Icon {
     fn category(&self) -> ksni::Category {
         ksni::Category::Hardware
     }
-    /// Plasma keeps a passive icon off the taskbar, behind the tray's arrow.
-    fn status(&self) -> ksni::Status {
-        if self.peak.is_some() { ksni::Status::Active } else { ksni::Status::Passive }
-    }
-    // A name would win over the drawn icon.
-    fn icon_name(&self) -> String {
-        if self.peak.is_some() { String::new() } else { GAUGE.into() }
-    }
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
-        let Some((name, percent, level)) = self.peak else { return Vec::new() };
+        let (name, percent, level) = self.peak;
         let name = if name == "Network" { "NET".into() } else { name.to_uppercase() };
         [1, 2, 3]
             .map(|scale| {
@@ -608,7 +597,7 @@ impl ksni::Tray for Icon {
     fn tool_tip(&self) -> ksni::ToolTip {
         ksni::ToolTip {
             icon_name: GAUGE.into(),
-            title: self.heading(),
+            title: heading(Some(self.peak)),
             description: self.text.clone(),
             ..Default::default()
         }
@@ -622,6 +611,25 @@ impl ksni::Tray for Icon {
             thread::spawn(move || monitor.wait());
         }
     }
+}
+
+/// Brings the icon up, changes it or takes it out of the tray. Plasma lists even
+/// a passive icon behind the tray's arrow, so a calm PC has none at all.
+fn show(shown: &mut Option<Handle<Icon>>, Reading { peak, text }: Reading) -> Result<(), String> {
+    let Some(peak) = peak else {
+        if let Some(handle) = shown.take() {
+            handle.shutdown().wait();
+        }
+        return Ok(());
+    };
+    if let Some(handle) = shown {
+        let updated = handle.update(|icon| *icon = Icon { peak, text });
+        return updated.ok_or_else(|| "the icon has stopped".into());
+    }
+    // At login the tray itself may not be up yet.
+    let icon = Icon { peak, text }.assume_sni_available(true).spawn();
+    *shown = Some(icon.map_err(|error| error.to_string())?);
+    Ok(())
 }
 
 /// The tooltip's text without its HTML tags and the blanks that fill its lines.
@@ -641,26 +649,17 @@ fn main() {
         sampler.sample();
         thread::sleep(TICK);
         if let Some(Reading { peak, text }) = sampler.sample() {
-            let icon = Icon { peak, text };
-            println!("{}\n{}", icon.heading(), plain(&icon.text));
+            println!("{}\n{}", heading(peak), plain(&text));
         }
         return;
     }
-    let icon = Icon { peak: None, text: String::new() };
-    // At login the tray itself may not be up yet.
-    let handle = icon.assume_sni_available(true).spawn().unwrap_or_else(|error| {
-        eprintln!("resource-tray: {error}");
-        exit(1);
-    });
+    let mut shown = None;
     loop {
-        if let Some(Reading { peak, text }) = sampler.sample() {
-            let shown = handle.update(|icon| {
-                icon.peak = peak;
-                icon.text = text;
-            });
-            if shown.is_none() {
-                exit(1);
-            }
+        if let Some(reading) = sampler.sample()
+            && let Err(error) = show(&mut shown, reading)
+        {
+            eprintln!("resource-tray: {error}");
+            exit(1);
         }
         thread::sleep(TICK);
     }
@@ -745,9 +744,6 @@ mod tests {
         assert_eq!(peak(24.0, 70.0, None), Some(("RAM", 70, Level::Busy)));
         assert_eq!(peak(95.0, 92.0, None), Some(("CPU", 95, Level::Full)));
         assert_eq!(peak(88.0, 61.0, Some(88.0)), Some(("CPU", 88, Level::Busy)));
-        let icon = |peak| Icon { peak, text: "CPU".into() };
-        assert_eq!(ksni::Tray::status(&icon(None)), ksni::Status::Passive);
-        assert_eq!(ksni::Tray::status(&icon(peak(24.0, 70.0, None))), ksni::Status::Active);
     }
 
     #[test]

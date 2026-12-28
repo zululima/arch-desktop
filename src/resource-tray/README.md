@@ -4,8 +4,8 @@ A tray icon for KDE Plasma that comes up when the PC is busy and shows with
 what, such as `CPU 92%`, on a tile that is orange from 70% and red from 90%.
 Its tooltip names the processes that use the most CPU, memory, GPU, disk and
 network, so you can tell what to stop when the PC is slow. A click opens
-Plasma's System Monitor, which can quit them. While nothing is busy, the icon
-waits behind the tray's arrow.
+Plasma's System Monitor, which can quit them. While nothing is busy there is no
+icon, not even behind the tray's arrow.
 
 ```text
 Nothing is busy
