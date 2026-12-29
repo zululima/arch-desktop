@@ -12,8 +12,8 @@ needs root.
 - `timeout` from coreutils, `pkill` from procps-ng and `notify-send` from libnotify.
 - Rust and cargo to build it, such as Arch's `rust` package.
 
-It has been tried on Plasma 6.8.4 with three virtual screens and a stand-in that writes the log
-lines of RustDesk 1.5.5, not yet with a real connection.
+It has been tried on Plasma 6.8.4 with RustDesk 1.5.5, over real connections from a Mac to a desktop
+with three screens and on virtual screens with a stand-in for RustDesk.
 
 ## Where it goes
 
@@ -54,9 +54,10 @@ systemctl --user daemon-reload && systemctl --user restart rustdesk-one-screen.s
 ## What it does
 
 - RustDesk's log says when it has let someone in. The program then pauses RustDesk, turns every
-  screen but the one with priority 1 off, enlarges that one and lets RustDesk go on, about a quarter
-  of a second later on the virtual screens. RustDesk then asks the portal for a picture, and with
-  one screen on it gets that screen alone.
+  screen but the one with priority 1 off, enlarges that one and lets RustDesk go on, 1.3 seconds
+  later on three real screens. RustDesk then asks the portal for a picture, and with one screen on
+  it gets that screen alone. An NVIDIA driver that hangs as the screens go off, which its
+  "Flip event timeout" lines in the kernel's log show, has once made that 11 seconds.
 - It does so for every device that connects to control or view the screen.
 - When the last connection is closed on the other side, the screens come back at once. After one
   that broke off, they come back 30 seconds later, so a laptop that reconnects finds them as it left
@@ -68,6 +69,11 @@ systemctl --user daemon-reload && systemctl --user restart rustdesk-one-screen.s
   that connection. Connecting again then shows one screen.
 - If a newer RustDesk words its log another way, the program does nothing and RustDesk shows all
   screens as before.
+- It leaves the pointer's shape alone. On Wayland, RustDesk 1.5.5 sends the shape that X11 apps set,
+  and XWayland 26.1.0 keeps the last one, such as the resize arrow of Steam's window edge, after
+  RustDesk has moved the pointer on to a Wayland window. Passing over the middle of an X11 window
+  clears it. XWayland's [commit abbcc74a](https://gitlab.freedesktop.org/xorg/xserver/-/commit/abbcc74a)
+  fixes it, in no release as of 2026-12-29.
 
 Its own log:
 
