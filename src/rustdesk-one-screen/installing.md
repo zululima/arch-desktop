@@ -56,12 +56,14 @@ systemctl --user daemon-reload && systemctl --user restart rustdesk-one-screen.s
 - RustDesk's log says when it has let someone in. The program then pauses RustDesk, turns every
   screen but the one with priority 1 off, enlarges that one and lets RustDesk go on, 1.3 seconds
   later on three real screens. RustDesk then asks the portal for a picture, and with one screen on
-  it gets that screen alone. An NVIDIA driver that hangs as the screens go off, which its
-  "Flip event timeout" lines in the kernel's log show, has once made that 11 seconds.
+  it gets that screen alone.
+- NVIDIA's driver 620.85.02 hangs for about 10 seconds at some screen changes, which its "Flip event
+  timeout" lines in the kernel's log show, and did so at 2 of the first 4 switches on those screens.
+  The program waits up to 20 seconds for the screens before it lets RustDesk go on without them.
 - It does so for every device that connects to control or view the screen.
-- When the last connection is closed on the other side, the screens come back at once. After one
-  that broke off, they come back 30 seconds later, so a laptop that reconnects finds them as it left
-  them. It checks that they are back, asks up to 5 times, and shows a notification if they are not.
+- The screens come back 30 seconds after the last connection ends, so connecting again before that
+  changes no screen and meets no hang. It checks that they are back, asks up to 5 times, and shows a
+  notification if they are not.
 - The layout to put back is in `~/.local/state/rustdesk-one-screen.json` while the screens are
   switched. After a crash or a restart of the PC in the middle, the program puts it back when it
   starts.

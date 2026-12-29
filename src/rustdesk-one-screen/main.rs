@@ -21,7 +21,7 @@ use std::process::{Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-/// How long a lost connection has to come back before the screens do.
+/// How long someone has to connect again before the screens come back.
 const GRACE: Duration = Duration::from_secs(30);
 /// How long the portal gets to hear that the other screens are gone.
 const SETTLE: Duration = Duration::from_millis(150);
@@ -93,11 +93,8 @@ impl Watcher {
                     self.restart("got its picture before the screens had switched");
                 }
             }
-            Event::Closed { by_peer, .. } if self.is_unused() => {
-                let grace = if by_peer { Duration::ZERO } else { GRACE };
-                self.due = Some(Instant::now() + grace);
-            }
-            Event::Closed { .. } => {}
+            Event::Closed(_) if self.is_unused() => self.due = Some(Instant::now() + GRACE),
+            Event::Closed(_) => {}
         }
     }
 
@@ -184,9 +181,12 @@ impl Watcher {
     }
 }
 
-/// What a command prints, or nothing when it fails or takes over 5 seconds.
+/// What a command prints, or nothing when it fails or takes over 20 seconds. NVIDIA's driver can
+/// hold KWin for about 10 seconds when a screen changes, and kscreen-doctor waits for KWin. The
+/// command inherits the blocked SIGTERM of `end_signals`, so only SIGKILL ends it.
 fn output_of(program: &str, args: &[&str]) -> Option<String> {
-    let out = Command::new("timeout").args(["5", program]).args(args).output().ok()?;
+    let limit = ["-s", "KILL", "20", program];
+    let out = Command::new("timeout").args(limit).args(args).output().ok()?;
     if !out.status.success() {
         println!("{program}: {}, {}", out.status, String::from_utf8_lossy(&out.stderr).trim());
         return None;

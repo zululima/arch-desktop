@@ -18,7 +18,7 @@ pub enum Event {
     Viewing,
     /// The size of the picture that the portal gave RustDesk.
     Picture(f64, f64),
-    Closed { id: String, by_peer: bool },
+    Closed(String),
 }
 
 pub fn event(line: &str) -> Option<Event> {
@@ -30,8 +30,7 @@ pub fn event(line: &str) -> Option<Event> {
         if what.starts_with("Connection opened") {
             return Some(Event::Opened(id.into()));
         }
-        let why = what.strip_prefix("Connection closed: ")?;
-        return Some(Event::Closed { id: id.into(), by_peer: why.trim_end() == "Peer close" });
+        return what.starts_with("Connection closed: ").then(|| Event::Closed(id.into()));
     }
     let size = line.split_once("\"streams\"")?.1.split_once("\"size\": Variant([")?.1;
     let (width, height) = size.split_once(']')?.0.split_once(", ")?;
@@ -87,7 +86,7 @@ impl Host {
     pub fn note(&mut self, event: &Event) {
         match event {
             Event::Opened(id) => _ = self.open.insert(id.clone()),
-            Event::Closed { id, .. } => _ = self.open.remove(id),
+            Event::Closed(id) => _ = self.open.remove(id),
             Event::Picture(width, height) => self.picture = Some((*width, *height)),
             Event::Viewing => {}
         }
@@ -179,11 +178,11 @@ mod tests {
         );
         assert_eq!(
             event(&format!("{at} INFO {server} #1514 Connection closed: Peer close")),
-            Some(Event::Closed { id: "1514".into(), by_peer: true })
+            Some(Event::Closed("1514".into()))
         );
         assert_eq!(
             event(&format!("{at} INFO {server} #249 Connection closed: WebRTC send timeout")),
-            Some(Event::Closed { id: "249".into(), by_peer: false })
+            Some(Event::Closed("249".into()))
         );
     }
 
