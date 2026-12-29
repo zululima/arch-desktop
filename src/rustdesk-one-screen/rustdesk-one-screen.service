@@ -1,0 +1,15 @@
+[Unit]
+Description=One screen at a larger scale while someone is connected with RustDesk
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/rustdesk-one-screen
+# The program pauses RustDesk while the screens switch. This lets it go on if the program is killed.
+ExecStopPost=-/usr/bin/pkill -CONT -x rustdesk
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=graphical-session.target

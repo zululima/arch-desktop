@@ -1,0 +1,20 @@
+[package]
+name = "rustdesk-one-screen"
+version = "1.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+description = "Leaves one screen on, at a larger scale, while someone is connected to a KDE Plasma desktop with RustDesk"
+repository = "https://github.com/zululima/arch-desktop"
+
+[[bin]]
+name = "rustdesk-one-screen"
+path = "main.rs"
+
+[dependencies]
+libc = "0.2"
+serde_json = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
