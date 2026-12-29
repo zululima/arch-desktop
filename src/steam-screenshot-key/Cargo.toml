@@ -1,0 +1,17 @@
+[package]
+name = "steam-screenshot-key"
+version = "1.0.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+description = "Take Steam screenshots on Linux with Steam's overlay off"
+repository = "https://github.com/zululima/arch-desktop"
+
+[[bin]]
+name = "steam-screenshot-key"
+path = "main.rs"
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

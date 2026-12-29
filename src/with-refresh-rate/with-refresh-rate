@@ -1,0 +1,84 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Runs a command with one screen switched to another refresh rate at its current size, and puts
+# the screen's mode back when the command exits. Each switch is logged to the journal under
+# with-refresh-rate.
+# While Plutonium, a client for older Call of Duty games, runs, KWin also hides a mouse pointer
+# that has not moved for 3 seconds: the launcher closes as its game starts, and its arrow stays
+# over the game until the mouse moves.
+# A game started with Steam's overlay layer off gets steam-screenshot-key beside it, and Final
+# Fantasy XIII gets ffxiii-logo-hold too. Both end with the game.
+# Usage: with-refresh-rate OUTPUT HZ COMMAND...
+# In a game's Steam launch options: /home/you/.local/bin/with-refresh-rate DP-2 120 %command%
+
+output=$1 hz=$2
+shift 2
+
+log() { logger -t with-refresh-rate -- "$*"; }
+
+# Steam preloads its overlay, which writes lines of its own into what busctl prints.
+pointer_effect() { LD_PRELOAD='' timeout 5 busctl --user call org.kde.KWin /Effects org.kde.kwin.Effects "$1" s hidecursor 2>&1; }
+pointer_setting() { kwriteconfig6 --file kwinrc --group Effect-hidecursor --key "$@"; }
+
+helpers=${STEAM_GAME_HELPERS:-$HOME/.local/bin} beside=()
+helper() {
+  [ -x "$helpers/$1" ] || return
+  env -u LD_PRELOAD -u LD_LIBRARY_PATH "$helpers/$1" "${@:2}" >/dev/null 2>&1 &
+  beside+=($!)
+}
+
+switched='' hiding=''
+mode_now() { kscreen-doctor -j 2>/dev/null | jq -r --arg o "$output" '.outputs[] | select(.name == $o) | .currentModeId // empty'; }
+restore() {
+  # The programs below inherit this, so a signal to the whole group does not end them either.
+  trap '' TERM INT HUP
+  if [ -n "$switched" ]; then
+    for try in 1 2 3 4 5; do
+      kscreen-doctor "output.$output.mode.$current" >/dev/null 2>&1
+      [ "$(mode_now)" = "$current" ] && break
+      sleep 1
+    done
+    log "$output back to mode $current, asked $try times, now in mode $(mode_now)"
+  fi
+  [ ${#beside[@]} -eq 0 ] || kill "${beside[@]}" 2>/dev/null
+  if [ -n "$hiding" ]; then
+    pointer_setting HideOnTyping --delete
+    pointer_setting InactivityDuration --delete
+    log "idle pointer shown again: $(pointer_effect reconfigureEffect)$(pointer_effect unloadEffect)"
+  fi
+}
+trap restore EXIT
+# These only note the signal, since bash runs them once the command has ended: with an exit in here,
+# a second signal, such as the one Steam's launch client passes on, could cut the restore short.
+ended=
+trap 'ended=143' TERM INT HUP
+
+# An effect that is already on is the user's own choice and stays as it is.
+if [[ "$*" == *plutonium.exe* ]] && [ "$(pointer_effect isEffectLoaded)" = "b false" ]; then
+  hiding=1
+  pointer_setting HideOnTyping false
+  pointer_setting InactivityDuration 3
+  # KWin reads its settings file again only in reconfigureEffect.
+  log "hiding an idle pointer: $(pointer_effect loadEffect)$(pointer_effect reconfigureEffect)"
+fi
+
+screen=$(kscreen-doctor -j 2>/dev/null | jq -c --arg o "$output" '.outputs[] | select(.name == $o)')
+current=$(jq -r '.currentModeId // empty' <<<"$screen")
+target=$(jq -r --arg cur "$current" --argjson hz "$hz" '
+  (.modes[] | select(.id == $cur)) as $c
+  | [.modes[] | select(.size == $c.size and (.refreshRate | round) == $hz)][0].id // empty' <<<"$screen")
+
+if [ -z "$current" ] || [ -z "$target" ]; then
+  log "$output has no ${hz} Hz mode at its current size, running $1 unchanged"
+elif [ "$target" != "$current" ]; then
+  switched=1
+  kscreen-doctor "output.$output.mode.$target" >/dev/null 2>&1
+  log "$output from mode $current to mode $target (${hz} Hz), exit $?"
+fi
+
+[ -n "${SteamAppId:-}" ] && [ "${DISABLE_VK_LAYER_VALVE_steam_overlay_1:-}" = 1 ] && helper steam-screenshot-key
+# 2200 ms brings the logo's 0.4 s at full light to the PS3's 2.6 s.
+[ "${SteamAppId:-}" = 292120 ] && helper ffxiii-logo-hold 2200
+[ -z "$ended" ] || exit "$ended"
+"$@"
+exit "${ended:-$?}"

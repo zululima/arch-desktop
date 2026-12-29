@@ -6,7 +6,8 @@ the stick. `src/stick/CLAUDE.md` is what Claude follows on the stick. `src/arch-
 updater the stick offers for the installed system, and `src/arch-autoupdate/CLAUDE.md` is what
 Claude runs when working on it. `src/rustdesk-start-hidden/`, `src/plasma-undim/`,
 `src/popups-off-fullscreen/`, `src/steam-shader-tray/`, `src/resource-tray/`,
-`src/steam-friends-at-login/`, `src/ds5-rumble-power/` and `src/spotify-drag/` are desktop tools,
+`src/steam-friends-at-login/`, `src/ds5-rumble-power/`, `src/spotify-drag/`,
+`src/with-refresh-rate/`, `src/steam-screenshot-key/` and `src/ffxiii-logo-hold/` are desktop tools,
 each installed as its `installing.md` says. The stick keeps ai-arch, the repository's name until
 2026-12-19, in its command, files and folders, such as `ai-arch`, `/etc/ai-arch.conf` and
 `~/.cache/ai-arch-vm`.
@@ -77,14 +78,16 @@ ISO boots the installed disk, which stays in `~/.cache/ai-arch-vm` until the per
 - `node --check` on `package/contents/code/main.js` of `src/rustdesk-start-hidden/` or
   `src/popups-off-fullscreen/`, and on Plasma the check in that tool's `installing.md`. KWin 6.8.4
   stops on an object spread, such as `{ ...a }`, that `node --check` lets through.
+- A change to how `src/with-refresh-rate/with-refresh-rate` ends is tried with several end signals a
+  millisecond apart: with an `exit` in the signal trap, a second signal skips the switch back.
 - A change under `src/arch-autoupdate/` gets the checks `src/arch-autoupdate/CLAUDE.md` names, which
   `git config core.hooksPath src/arch-autoupdate/githooks` runs before each commit.
-- `cargo build --locked --manifest-path src/plasma-undim/Cargo.toml`, and the same with
-  `src/ds5-rumble-power/Cargo.toml` or `src/spotify-drag/Cargo.toml`, on a change to one of them.
-  spotify-drag's sizes and offsets come from the bindings in the `cef-dll-sys` crate of the CEF
-  version Spotify ships. `cargo test --locked --manifest-path
-  src/resource-tray/Cargo.toml` on a change to resource-tray, whose tooltip Plasma cuts off after
-  eight lines.
+- `cargo build --locked --manifest-path src/plasma-undim/Cargo.toml`, and the same with the
+  `Cargo.toml` of `src/ds5-rumble-power/`, `src/spotify-drag/`, `src/steam-screenshot-key/` or
+  `src/ffxiii-logo-hold/`, on a change to one of them. spotify-drag's sizes and offsets come from
+  the bindings in the `cef-dll-sys` crate of the CEF version Spotify ships. `cargo test --locked
+  --manifest-path src/resource-tray/Cargo.toml` on a change to resource-tray, whose tooltip Plasma
+  cuts off after eight lines.
 - `python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())'
   src/steam-shader-tray/steam-shader-tray` on a change to the tray, whose reading of Steam's
   `logs/shader_log.txt` is tested through `Tray.feed` with the log's raw bytes, since each of its

@@ -1,0 +1,17 @@
+[package]
+name = "ffxiii-logo-hold"
+version = "1.0.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+description = "Hold Final Fantasy XIII's Square Enix logo on PC as long as on the PS3"
+repository = "https://github.com/zululima/arch-desktop"
+
+[[bin]]
+name = "ffxiii-logo-hold"
+path = "main.rs"
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
