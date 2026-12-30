@@ -3,9 +3,10 @@
 # Runs a command with one screen switched to another refresh rate at its current size, and puts
 # the screen's mode back when the command exits. Each switch is logged to the journal under
 # with-refresh-rate.
-# While Plutonium, a client for older Call of Duty games, runs, KWin also hides a mouse pointer
-# that has not moved for 3 seconds: the launcher closes as its game starts, and its arrow stays
-# over the game until the mouse moves.
+# Plutonium, a client for older Call of Duty games, opens a launcher first, so there the screen
+# switches when a game starts and back when that game ends. While it runs, KWin also hides a mouse
+# pointer that has not moved for 3 seconds: the launcher closes as its game starts, and its arrow
+# stays over the game until the mouse moves.
 # A game started with Steam's overlay layer off gets steam-screenshot-key beside it, and Final
 # Fantasy XIII gets ffxiii-logo-hold too. Both end with the game.
 # Usage: with-refresh-rate OUTPUT HZ COMMAND...
@@ -27,19 +28,44 @@ helper() {
   beside+=($!)
 }
 
-switched='' hiding=''
+switched='' hiding='' follower=''
 mode_now() { kscreen-doctor -j 2>/dev/null | jq -r --arg o "$output" '.outputs[] | select(.name == $o) | .currentModeId // empty'; }
+switch_over() {
+  kscreen-doctor "output.$output.mode.$target" >/dev/null 2>&1
+  log "$output from mode $current to mode $target (${hz} Hz), exit $?"
+}
+switch_back() {
+  for try in 1 2 3 4 5; do
+    kscreen-doctor "output.$output.mode.$current" >/dev/null 2>&1
+    [ "$(mode_now)" = "$current" ] && break
+    sleep 1
+  done
+  log "$output back to mode $current, asked $try times, now in mode $(mode_now)"
+}
+# Runs beside the command and keeps the screen switched only while a process of this name runs.
+follow() {
+  unset LD_PRELOAD LD_LIBRARY_PATH
+  trap '' INT HUP
+  trap exit TERM
+  local game=''
+  while sleep 0.5; do
+    if [ -z "$game" ]; then
+      game=$(pgrep -o -u "$UID" -x "$1") && switch_over
+    elif ! kill -0 "$game" 2>/dev/null; then
+      game=''
+      switch_back
+    fi
+  done
+}
 restore() {
   # The programs below inherit this, so a signal to the whole group does not end them either.
   trap '' TERM INT HUP
-  if [ -n "$switched" ]; then
-    for try in 1 2 3 4 5; do
-      kscreen-doctor "output.$output.mode.$current" >/dev/null 2>&1
-      [ "$(mode_now)" = "$current" ] && break
-      sleep 1
-    done
-    log "$output back to mode $current, asked $try times, now in mode $(mode_now)"
+  if [ -n "$follower" ]; then
+    kill "$follower" 2>/dev/null
+    wait "$follower"
+    [ "$(mode_now)" != "$target" ] || switched=1
   fi
+  [ -z "$switched" ] || switch_back
   [ ${#beside[@]} -eq 0 ] || kill "${beside[@]}" 2>/dev/null
   if [ -n "$hiding" ]; then
     pointer_setting HideOnTyping --delete
@@ -53,8 +79,12 @@ trap restore EXIT
 ended=
 trap 'ended=143' TERM INT HUP
 
+# Linux keeps the first 15 characters of a process name, here of plutonium-bootstrapper-win32.exe.
+launched=''
+[[ ! "$*" =~ plutonium[^/]*\.exe ]] || launched=plutonium-boots
+
 # An effect that is already on is the user's own choice and stays as it is.
-if [[ "$*" == *plutonium.exe* ]] && [ "$(pointer_effect isEffectLoaded)" = "b false" ]; then
+if [ -n "$launched" ] && [ "$(pointer_effect isEffectLoaded)" = "b false" ]; then
   hiding=1
   pointer_setting HideOnTyping false
   pointer_setting InactivityDuration 3
@@ -71,9 +101,13 @@ target=$(jq -r --arg cur "$current" --argjson hz "$hz" '
 if [ -z "$current" ] || [ -z "$target" ]; then
   log "$output has no ${hz} Hz mode at its current size, running $1 unchanged"
 elif [ "$target" != "$current" ]; then
-  switched=1
-  kscreen-doctor "output.$output.mode.$target" >/dev/null 2>&1
-  log "$output from mode $current to mode $target (${hz} Hz), exit $?"
+  if [ -n "$launched" ]; then
+    follow "$launched" &
+    follower=$!
+  else
+    switched=1
+    switch_over
+  fi
 fi
 
 [ -n "${SteamAppId:-}" ] && [ "${DISABLE_VK_LAYER_VALVE_steam_overlay_1:-}" = 1 ] && helper steam-screenshot-key

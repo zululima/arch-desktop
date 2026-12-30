@@ -6,7 +6,7 @@ with-refresh-rate is one bash script, `src/with-refresh-rate/with-refresh-rate`.
 
 - KDE Plasma 6, whose `kscreen-doctor` lists and switches the screen's modes. It has been tried on
   Plasma 6.8.4 on Wayland.
-- `jq`, and `logger` from util-linux.
+- `jq`, `logger` from util-linux, and for Plutonium `pgrep` from procps-ng.
 
 ## Where it goes
 
@@ -36,6 +36,8 @@ Anything the launch options already set, such as `WINEDLLOVERRIDES=d3d9=n,b`, go
 
 - It switches the screen to the mode with that rate at the size the screen has now. When there is
   none, the game runs with the screen as it is.
+- For Plutonium, a client for older Call of Duty games that opens a launcher first, it switches when
+  a game starts and back when that game ends, so the launcher runs with the screen as it is.
 - When the game ends, it switches back, checks that the screen did, and asks up to 5 times. An end
   signal does not stop it before that, since Steam can pass on more than one when a game is ended by
   force.
