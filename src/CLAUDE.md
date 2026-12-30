@@ -7,10 +7,10 @@ updater the stick offers for the installed system, and `src/arch-autoupdate/CLAU
 Claude runs when working on it. `src/rustdesk-start-hidden/`, `src/plasma-undim/`,
 `src/popups-off-fullscreen/`, `src/steam-shader-tray/`, `src/resource-tray/`,
 `src/steam-friends-at-login/`, `src/ds5-rumble-power/`, `src/spotify-drag/`,
-`src/with-refresh-rate/`, `src/steam-screenshot-key/`, `src/ffxiii-logo-hold/`,
-`src/slippi-ranked-cover/` and `src/rustdesk-one-screen/` are desktop tools, each installed as its
-`installing.md` says. The stick keeps ai-arch, the repository's name until 2026-12-19, in its
-command, files and folders, such as `ai-arch`, `/etc/ai-arch.conf` and `~/.cache/ai-arch-vm`.
+`src/with-refresh-rate/`, `src/steam-screenshot-key/`, `src/slippi-ranked-cover/` and
+`src/rustdesk-one-screen/` are desktop tools, each installed as its `installing.md` says. The stick
+keeps ai-arch, the repository's name until 2026-12-19, in its command, files and folders, such as
+`ai-arch`, `/etc/ai-arch.conf` and `~/.cache/ai-arch-vm`.
 
 ## Build a stick
 
@@ -83,11 +83,11 @@ ISO boots the installed disk, which stays in `~/.cache/ai-arch-vm` until the per
 - A change under `src/arch-autoupdate/` gets the checks `src/arch-autoupdate/CLAUDE.md` names, which
   `git config core.hooksPath src/arch-autoupdate/githooks` runs before each commit.
 - `cargo build --locked --manifest-path src/plasma-undim/Cargo.toml`, and the same with the
-  `Cargo.toml` of `src/ds5-rumble-power/`, `src/spotify-drag/`, `src/steam-screenshot-key/` or
-  `src/ffxiii-logo-hold/`, on a change to one of them. spotify-drag's sizes and offsets come from
-  the bindings in the `cef-dll-sys` crate of the CEF version Spotify ships. `cargo test --locked
-  --manifest-path src/resource-tray/Cargo.toml` on a change to resource-tray, whose tooltip Plasma
-  cuts off after eight lines.
+  `Cargo.toml` of `src/ds5-rumble-power/`, `src/spotify-drag/` or `src/steam-screenshot-key/`, on a
+  change to one of them. spotify-drag's sizes and offsets come from the bindings in the
+  `cef-dll-sys` crate of the CEF version Spotify ships. `cargo test --locked --manifest-path
+  src/resource-tray/Cargo.toml` on a change to resource-tray, whose tooltip Plasma cuts off after
+  eight lines.
 - `cargo test --locked --manifest-path src/slippi-ranked-cover/Cargo.toml` on a change to
   slippi-ranked-cover, then a run with `HOME` set to a folder that holds copies of `shortcuts.vdf`
   and the covers, since a run with the real one draws on the covers Steam shows.

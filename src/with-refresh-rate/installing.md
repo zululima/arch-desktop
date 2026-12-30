@@ -53,7 +53,8 @@ names, and ends with the game:
 
 - [steam-screenshot-key](../steam-screenshot-key/README.md), for a game whose launch options hold
   `DISABLE_VK_LAYER_VALVE_steam_overlay_1=1`.
-- [ffxiii-logo-hold](../ffxiii-logo-hold/README.md), for Final Fantasy XIII.
+- ffxiii-logo-hold, for Final Fantasy XIII, from
+  [https://github.com/zululima/ffxiii-ps3-purist](https://github.com/zululima/ffxiii-ps3-purist).
 
 While Plutonium runs, KWin also hides a mouse pointer that has not moved for 3 seconds, unless its
 Hide Cursor effect was on before.
