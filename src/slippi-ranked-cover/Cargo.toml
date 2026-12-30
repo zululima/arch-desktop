@@ -1,9 +1,9 @@
 [package]
 name = "slippi-ranked-cover"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2024"
 license = "AGPL-3.0-or-later"
-description = "Writes Slippi's next free ranked day on Melee's covers in Steam"
+description = "Writes Slippi's next free ranked day on Melee's covers and page in Steam"
 repository = "https://github.com/zululima/arch-desktop"
 
 [[bin]]

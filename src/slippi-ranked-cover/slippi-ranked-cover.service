@@ -1,6 +1,6 @@
 [Unit]
-Description=Write Slippi's next free ranked day on Melee's covers in Steam
-# Steam reads the covers when it starts, which can be at login.
+Description=Write Slippi's next free ranked day on Melee's covers and page in Steam
+# Steam reads the pictures when it starts, which can be at login.
 Before=xdg-desktop-autostart.target
 StartLimitIntervalSec=10min
 StartLimitBurst=4

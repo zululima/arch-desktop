@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Writes the dates of Slippi's next free ranked day on the covers of every Slippi shortcut in
-//! Steam, from a copy of each cover it keeps in ~/.local/state/slippi-ranked-cover.
+//! Writes the dates of Slippi's next free ranked day on the covers and the page of every Slippi
+//! shortcut in Steam, from a copy of each picture it keeps in ~/.local/state/slippi-ranked-cover.
 
 use jiff::{Timestamp, tz::TimeZone};
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ type Res<T> = Result<T, String>;
 const FIRST: i64 = 1_713_168_000;
 const DAY: i64 = 86_400;
 
-/// Kept in each drawn cover's comment, so a cover without it is one the person chose.
+/// Kept in each drawn picture's comment, so one without it is one the person chose.
 const MARK: &str = concat!("slippi-ranked-cover ", env!("CARGO_PKG_VERSION"));
 const MARK_ANY: &[u8] = b"slippi-ranked-cover ";
 
@@ -98,7 +98,7 @@ fn run(program: &str, args: &[String]) -> Res<String> {
 }
 
 /// The arguments that draw `day` on `from`: three lines under a portrait cover, one under a wide
-/// one, which moves up so that its title stays in view.
+/// one, which moves up so that its title stays in view, and three in a box on a page's picture.
 fn drawing(from: &Path, to: &Path, mark: &str, day: &[String; 2], font: &str) -> Res<Vec<String>> {
     let from = from.display().to_string();
     let size = run("magick", &["identify".into(), "-format".into(), "%w %h".into(), from.clone()])?;
@@ -107,24 +107,38 @@ fn drawing(from: &Path, to: &Path, mark: &str, day: &[String; 2], font: &str) ->
         .and_then(|(w, h)| Some((w.parse::<f64>().ok()?, h.parse::<f64>().ok()?)))
         .ok_or(format!("{from}: no size in {size:?}"))?;
     let (green, white) = ("#5ee06a", "white");
-    let (up, band, gravity, texts) = if h > w {
+    let band = |high: f64| format!("rectangle 0,{:.0} {w},{h}", h - high);
+    let (up, shape, gravity, texts) = if h > w {
         // Steam's library puts the day a game was last played on the bottom of its portrait cover.
         let texts = vec![
             (0.112 * w, 0.0, 0.293 * w, green, "RANKED FREE".to_string()),
             (0.088 * w, 0.0, 0.190 * w, white, day[0].clone()),
             (0.088 * w, 0.0, 0.090 * w, white, day[1].clone()),
         ];
-        (0.0, 0.440 * w, "south", texts)
-    } else {
+        (0.0, band(0.440 * w), "south", texts)
+    } else if w < 2.5 * h {
         let texts = vec![
             (0.040 * w, 0.022 * w, 0.013 * w, green, "RANKED FREE".to_string()),
             (0.040 * w, 0.322 * w, 0.013 * w, white, day.join(" ")),
         ];
-        (0.047 * w, 0.079 * w, "southwest", texts)
+        (0.047 * w, band(0.079 * w), "southwest", texts)
+    } else {
+        // A game's page puts the logo at the bottom left and cuts more off the picture's sides or
+        // off its top and bottom as the window changes. The box stands in the part that stays.
+        let texts = vec![
+            (0.0262 * w, 0.304 * w, 0.0808 * w, green, "RANKED FREE".to_string()),
+            (0.0207 * w, 0.304 * w, 0.1142 * w, white, day[0].clone()),
+            (0.0207 * w, 0.304 * w, 0.1396 * w, white, day[1].clone()),
+        ];
+        let [left, top, right, bottom, round] = [0.704, 0.0717, 0.904, 0.165, 0.007].map(|n| n * w);
+        let shape = format!(
+            "roundrectangle {left:.0},{top:.0} {right:.0},{bottom:.0} {round:.0},{round:.0}"
+        );
+        (0.0, shape, "north", texts)
     };
     let mut args: Vec<String> = vec![from, "-roll".into(), format!("+0-{up:.0}")];
     args.extend(["-fill", "#101418", "-draw"].map(String::from));
-    args.push(format!("rectangle 0,{:.0} {w},{h}", h - band));
+    args.push(shape);
     args.extend(["-font", font, "-gravity", gravity].map(String::from));
     for (points, x, y, colour, words) in texts {
         args.extend(["-fill".into(), colour.into(), "-pointsize".into(), format!("{points:.1}")]);
@@ -184,7 +198,7 @@ fn all() -> Res<()> {
             wrong.push(format!("{}: not a whole list of shortcuts", list.display()));
             continue;
         };
-        for name in ids.iter().flat_map(|id| [format!("{id}p"), id.to_string()]) {
+        for name in ids.iter().flat_map(|id| ["p", "", "_hero"].map(|end| format!("{id}{end}"))) {
             // Steam shows the jpg when a cover has both.
             let files = ["jpg", "png"].map(|kind| config.join(format!("grid/{name}.{kind}")));
             let Some(cover) = files.into_iter().find(|f| f.exists()) else { continue };
@@ -199,7 +213,7 @@ fn all() -> Res<()> {
         return Err(wrong.join("\n"));
     }
     if covers == 0 {
-        println!("No Slippi shortcut with a cover of its own in {}", users.display());
+        println!("No Slippi shortcut with a picture of its own in {}", users.display());
     }
     Ok(())
 }

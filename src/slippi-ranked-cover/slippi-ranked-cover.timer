@@ -1,5 +1,5 @@
 [Unit]
-Description=Write Slippi's next free ranked day on Melee's covers in Steam once the last one ends
+Description=Write Slippi's next free ranked day on Melee's covers and page in Steam once the last one ends
 
 [Timer]
 # Free days start and end at 08:00 UTC.
