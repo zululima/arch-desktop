@@ -1,0 +1,16 @@
+[Unit]
+Description=Write Slippi's next free ranked day on Melee's covers in Steam
+# Steam reads the covers when it starts, which can be at login.
+Before=xdg-desktop-autostart.target
+StartLimitIntervalSec=10min
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/slippi-ranked-cover
+TimeoutStartSec=30
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target
