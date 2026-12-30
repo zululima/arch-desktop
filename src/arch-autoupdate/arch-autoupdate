@@ -12,7 +12,7 @@ aur-now      what each boot runs once the network is up: install a newer build o
 test-boot    stage a test that boots into offline-update mode, installs nothing and reboots
 status       print the last check, what is staged and the last install
 ack          mark a news item as handled so it stops holding the upgrade
-aur-approve  allow building an AUR package whose change is more than a version bump
+aur-approve  allow building an AUR package whose change waits for you to read it
 aur-test     build an installed AUR package in the sandbox and throw the result away
 """
 
@@ -26,6 +26,7 @@ import html
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -51,6 +52,7 @@ AUR_DIR = os.path.join(STATE_DIR, "aur")
 AUR_PKGS = os.path.join(STATE_DIR, "aur-pkgs")
 AUR_BUILD = "/var/lib/arch-autoupdate-build"
 AUR_USER = "aurbuild"
+ARCH_REPOS = ("core", "extra", "multilib")
 UPDATE_LINK = "/system-update"
 PACMAN_LOG = "/var/log/pacman.log"
 USER_AGENT = "arch-autoupdate/1 (+https://archlinux.org)"
@@ -779,9 +781,37 @@ def aur_baseline(base, clone, new):
 # the checksum array of a PKGBUILD, or a checksum line of a .SRCINFO
 SUMS = re.compile(r"(?m)^[ \t]*(?:md5|sha1|sha224|sha256|sha384|sha512|b2)sums(?:_\w+)?(?:\+?=\([^)]*\)| = .*$)")
 
+# A dependency list of a PKGBUILD, or a dependency line of a .SRCINFO. bash runs a PKGBUILD, so the
+# list counts only when it holds plain or quoted words alone, with nothing for bash to expand.
+DEP_LISTS = {
+    "PKGBUILD": re.compile(r"""(?m)^[ \t]*(?:make|check|opt)?depends(?:_[a-z0-9_]+)?\+?=\("""
+                           r"""((?:[ \t\n]*(?:'[^'\n]*'|"[^"$`\\\n]*"|[A-Za-z0-9@._+:-]+)(?=[ \t\n)]))*)"""
+                           r"""[ \t\n]*\)[ \t]*(?:\n|\Z)"""),
+    ".SRCINFO": re.compile(r"(?m)^[ \t]*(?:make|check|opt)?depends(?:_[a-z0-9_]+)? = (.*)(?:\n|\Z)"),
+}
+
+
+def take_deps(f, text):
+    """The text of a PKGBUILD or .SRCINFO without its dependency lists, and the names those held."""
+    names = set()
+
+    def take(m):
+        entries = shlex.split(m.group(1)) if f == "PKGBUILD" else [m.group(1)]
+        names.update(re.split("[<>=:]", e, maxsplit=1)[0].strip() for e in entries)
+        return ""
+
+    return DEP_LISTS[f].sub(take, text), names
+
+
+def installed_from_arch():
+    """The installed packages whose names Arch's own repositories hold."""
+    rows = [l.split() for l in sh(["pacman", "-Sl"]).stdout.splitlines()]
+    return {r[1] for r in rows if len(r) > 3 and r[0] in ARCH_REPOS and r[3].startswith("[installed")}
+
 
 def aur_changes(clone, old, new):
-    """What changed between two AUR commits beyond the version and checksums; [] for a plain bump."""
+    """What changed between two AUR commits beyond the version, the checksums and dependencies that
+    are dropped or already installed from Arch's repositories; [] when that is all."""
     names = git(clone, "diff", "--name-only", old, new).stdout.split()
     out = [f"changed file {n}" for n in names if n not in ("PKGBUILD", ".SRCINFO")]
     vo = srcinfo_version(git(clone, "show", f"{old}:.SRCINFO").stdout)[1] or ""
@@ -793,14 +823,20 @@ def aur_changes(clone, old, new):
                 text = text.replace(form, "@VER@")
         text = SUMS.sub(lambda m: re.sub(r"\b[0-9a-f]{32,128}\b", "@SUM@", m.group()), text)
         return re.sub(r"(?m)^([ \t]*(?:pkgrel|epoch)[ \t]*=[ \t]*)([\"']?)[0-9]+(?:\.[0-9]+)?\2[ \t]*$",
-                      r"\1@N@", text).splitlines()
+                      r"\1@N@", text)
 
+    had, wants = set(), set()
     for f in ("PKGBUILD", ".SRCINFO"):
         if f in names:
-            a = norm(git(clone, "show", f"{old}:{f}").stdout, vo)
-            b = norm(git(clone, "show", f"{new}:{f}").stdout, vn)
-            out += [f"{f}: {l}" for l in difflib.unified_diff(a, b, lineterm="", n=0)
+            a, deps_a = take_deps(f, norm(git(clone, "show", f"{old}:{f}").stdout, vo))
+            b, deps_b = take_deps(f, norm(git(clone, "show", f"{new}:{f}").stdout, vn))
+            had |= deps_a
+            wants |= deps_b
+            out += [f"{f}: {l}" for l in difflib.unified_diff(a.splitlines(), b.splitlines(), lineterm="", n=0)
                     if l[:1] in "+-" and l[:3] not in ("+++", "---")]
+    if wants - had:
+        out += [f"new dependency {n}, not installed from Arch's repositories"
+                for n in sorted(wants - had - installed_from_arch())]
     return out
 
 
@@ -848,7 +884,7 @@ def aur_build(base, clone, commit):
 
 
 class AurUpdates:
-    """Update foreign packages from plain AUR git clones; a change beyond a version bump waits for
+    """Update foreign packages from plain AUR git clones; a change that aur_changes names waits for
     a person to read it and run aur-approve. While a repo upgrade is pending, a package with a build
     step waits for it, so it builds against the new libraries. With only, a set of package bases,
     the rest are left alone and a package with a build step waits for the next check, since none ran
@@ -926,7 +962,8 @@ class AurUpdates:
         shutil.rmtree(os.path.join(AUR_BUILD, base), ignore_errors=True)
         self.built.append({"base": base, "commit": new, "files": keep, "version": info[n]["Version"]})
         self.lines.append(f"AUR: built {base} {info[n]['Version']} from {new[:10]}"
-                          + (" (approved by hand)" if approved == new and changes else " (a plain version bump)"))
+                          + (" (approved by hand)" if approved == new and changes
+                             else " (only its version, checksums or dependencies changed)"))
 
     def install_now(self, conf):
         """Install the built packages aur_now names while the system runs; the rest wait for the boot."""

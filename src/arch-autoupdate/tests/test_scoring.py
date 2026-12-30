@@ -355,6 +355,9 @@ class AurChanges(unittest.TestCase):
     def srcinfo(self, ver, rel=1):
         return f"pkgbase = foo\n\tpkgver = {ver}\n\tpkgrel = {rel}\n\tsource = https://example.org/foo-{ver}.tar.gz\n"
 
+    PACMAN_SL = ("core bash 5.3.20-1 [installed]\ncore libgcc 16.2.1-1 [installed: 16.2.0-1]\n"
+                 "extra npm 11.0.0-1\nchaotic-aur paru 2.2.1-1 [installed]\n")
+
     def changes(self, old, new, extra_files=()):
         files = {"old": old, "new": new}
 
@@ -365,7 +368,8 @@ class AurChanges(unittest.TestCase):
             ref, name = args[1].split(":", 1)
             return SimpleNamespace(stdout=files[ref][name])
 
-        with mock.patch.object(aa, "git", side_effect=git):
+        with mock.patch.object(aa, "git", side_effect=git), \
+                mock.patch.object(aa, "sh", return_value=SimpleNamespace(stdout=self.PACMAN_SL)):
             return aa.aur_changes("/clone", "old", "new")
 
     def tree(self, ver, rel=1, extra=""):
@@ -417,6 +421,51 @@ class AurChanges(unittest.TestCase):
         new = self.tree("1.3.0")
         new["PKGBUILD"] = new["PKGBUILD"].replace("example.org/foo-1.3.0", "elsewhere.example/foo-1.3.0")
         self.assertTrue(self.changes(self.tree("1.2.3"), new))
+
+    def with_deps(self, ver, array, *lines):
+        t = self.tree(ver, extra=array + "\n")
+        t[".SRCINFO"] += "".join(f"\t{l}\n" for l in lines)
+        return t
+
+    def test_dependencies_installed_from_arch_are_plain(self):
+        old = self.with_deps("1.2.3", "depends=('glibc'\n         'gcc-libs')", "depends = glibc", "depends = gcc-libs")
+        new = self.with_deps("1.3.0", "depends=('bash'\n         \"glibc\"\n         libgcc)",
+                             "depends = bash", "depends = glibc", "depends = libgcc")
+        self.assertEqual(self.changes(old, new), [])
+
+    def test_a_first_dependency_list_of_any_kind_is_plain(self):
+        for kind in ("depends", "makedepends", "checkdepends", "depends_x86_64"):
+            with self.subTest(kind=kind):
+                new = self.with_deps("1.3.0", f"{kind}=('bash>=5')", f"{kind} = bash>=5")
+                self.assertEqual(self.changes(self.tree("1.2.3"), new), [])
+        new = self.with_deps("1.3.0", "optdepends=('bash: for $(its) scripts')", "optdepends = bash: for $(its) scripts")
+        self.assertEqual(self.changes(self.tree("1.2.3"), new), [])
+
+    def test_a_dropped_dependency_is_plain(self):
+        old = self.with_deps("1.2.3", "depends=('from-aur' 'bash')", "depends = from-aur", "depends = bash")
+        new = self.with_deps("1.3.0", "depends=('bash')", "depends = bash")
+        self.assertEqual(self.changes(old, new), [])
+
+    def test_a_dependency_not_installed_from_arch_needs_approval(self):
+        for name in ("npm", "paru", "from-aur", "libfoo.so"):
+            with self.subTest(name=name):
+                new = self.with_deps("1.3.0", f"depends=('bash' '{name}>=2')", "depends = bash", f"depends = {name}>=2")
+                self.assertEqual(self.changes(self.tree("1.2.3"), new),
+                                 [f"new dependency {name}, not installed from Arch's repositories"])
+
+    def test_a_dependency_only_one_of_the_two_files_names_needs_approval(self):
+        for array, line in (("depends=('from-aur')", "depends = bash"), ("depends=('bash')", "depends = from-aur")):
+            with self.subTest(array=array):
+                self.assertEqual(self.changes(self.tree("1.2.3"), self.with_deps("1.3.0", array, line)),
+                                 ["new dependency from-aur, not installed from Arch's repositories"])
+
+    def test_a_dependency_list_bash_would_run_needs_approval(self):
+        for array in ('depends=("$(true)" bash)', "depends=(bash $(true))", "depends=(bash `true`)", "depends=(bash); true",
+                      "depends=(bash) # note", 'depends=("bash" "\\$x")', "depends=(bash <(true))", "depends = bash",
+                      "depends=(bash)$(true)", "depends_$(true)=(bash)", "depends=('bash'$(true))", "depends=(ba*)"):
+            with self.subTest(array=array):
+                self.assertEqual(self.changes(self.tree("1.2.3"), self.with_deps("1.3.0", array, "depends = bash")),
+                                 [f"PKGBUILD: +{array}"])
 
     def test_another_changed_file_needs_approval(self):
         self.assertEqual(self.changes(self.tree("1.2.3"), self.tree("1.3.0"), extra_files=["foo.install"]),
@@ -498,7 +547,7 @@ class AurApproval(AurUpdateCase):
     def test_plain_bump_builds(self):
         built, line = self.update([])
         self.assertTrue(built)
-        self.assertIn("a plain version bump", line)
+        self.assertIn("only its version, checksums or dependencies changed", line)
 
     def test_unapproved_change_does_not_build(self):
         built, msg = self.update(["PKGBUILD: +install=foo.install"])

@@ -40,11 +40,14 @@ versions that can apply to this machine's hardware and setup; recent news naming
 a local build that a repo build replaces.
 
 AUR: an update builds on its own only when its PKGBUILD and .SRCINFO change in nothing but the
-version and checksums since the commit the installed build came from. Anything else, such as a new
-file, dependency, maintainer, build step or source commit, waits for you to read the diff the hold
-names. That commit is on record once an update built here is installed or you have approved one, so
-the first update of a package you installed by hand waits for you too. Builds run with `makepkg` as
-the `aurbuild` user, with `/home` hidden.
+version, the checksums and the dependency lists since the commit the installed build came from, and
+every package those lists newly name is one you have installed and Arch's own repositories (`core`,
+`extra` and `multilib`) hold. Anything else, such as a new file, maintainer, build step or source
+commit, a dependency you lack or one from the AUR, or a changed dependency list that holds more than
+plain or quoted names, waits for you to read the diff the hold names. The commit the installed build
+came from is on record once an update built here is installed or you have approved one, so the first
+update of a package you installed by hand waits for you too. Builds run with `makepkg` as the
+`aurbuild` user, with `/home` hidden.
 
 A package that compiles something, one whose PKGBUILD has a `build()` step, builds only once no
 repo upgrade is pending, so it links against the libraries it will run with. A package with no
