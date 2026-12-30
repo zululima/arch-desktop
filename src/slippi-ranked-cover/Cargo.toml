@@ -1,6 +1,6 @@
 [package]
 name = "slippi-ranked-cover"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 license = "AGPL-3.0-or-later"
 description = "Writes Slippi's next free ranked day on Melee's covers in Steam"

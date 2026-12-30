@@ -108,12 +108,13 @@ fn drawing(from: &Path, to: &Path, mark: &str, day: &[String; 2], font: &str) ->
         .ok_or(format!("{from}: no size in {size:?}"))?;
     let (green, white) = ("#5ee06a", "white");
     let (up, band, gravity, texts) = if h > w {
+        // Steam's library puts the day a game was last played on the bottom of its portrait cover.
         let texts = vec![
-            (0.122 * w, 0.0, 0.238 * w, green, "RANKED FREE".to_string()),
-            (0.094 * w, 0.0, 0.119 * w, white, day[0].clone()),
-            (0.094 * w, 0.0, 0.012 * w, white, day[1].clone()),
+            (0.112 * w, 0.0, 0.293 * w, green, "RANKED FREE".to_string()),
+            (0.088 * w, 0.0, 0.190 * w, white, day[0].clone()),
+            (0.088 * w, 0.0, 0.090 * w, white, day[1].clone()),
         ];
-        (0.0, 0.395 * w, "south", texts)
+        (0.0, 0.440 * w, "south", texts)
     } else {
         let texts = vec![
             (0.040 * w, 0.022 * w, 0.013 * w, green, "RANKED FREE".to_string()),
