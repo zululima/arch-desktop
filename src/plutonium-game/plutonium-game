@@ -37,12 +37,13 @@ hand_over() {
       'C:\users\steamuser\AppData\Local\Plutonium\bin\plutonium-launcher-win32.exe' \
       "plutonium://play/$game" >/dev/null 2>&1 &
     wait_for plutonium-boots 25 || continue
-    # The launcher closes by itself once the game is up.
-    for ((i = 0; i < 30; i++)); do
-      running plutonium-launc || { log 'the game started'; return; }
-      sleep 1
-    done
-    log 'the game runs, but the launcher is still open, so the game may hang'
+    log "the game's program runs"
+    # A launcher left open behind the game would keep the entry running in Steam after the game. A
+    # game that restarts itself is back within the 5 seconds.
+    while wait_for plutonium-boots 5; do sleep 2; done
+    running plutonium-launc || return
+    log 'the game ended, closing the launcher'
+    kill $(grep -lsx plutonium-launc /proc/[0-9]*/comm | tr -dc '0-9\n')
     return
   done
   log 'no game started, the launcher stays open'

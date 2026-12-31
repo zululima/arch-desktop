@@ -45,8 +45,9 @@ been tried with these two. Anything the first entry's launch options set, such a
 - It does that inside the container Steam runs Proton in. Black Ops II hangs at its console window
   when the address comes from a container other than the launcher's.
 - When no game starts, the launcher stays open, and its Play button works as before.
-- It logs each step to the journal, also when the launcher has not closed 30 seconds after the game
-  started, a sign that the game hangs:
+- Once the game has been gone for 5 seconds, it closes the launcher if that is still open, so Steam
+  stops showing the game as running.
+- It logs each step to the journal:
 
   ```bash
   journalctl --user -t plutonium-game
