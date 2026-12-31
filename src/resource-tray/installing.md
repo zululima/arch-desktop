@@ -43,7 +43,8 @@ three programs a row, fewer when long names fill the row.
 - GPU: the share of the card's time that NVIDIA's driver gives for each process.
 - Disk: the percentage is the time the busiest disk spent working, and the programs' figures are the
   MiB/s they read and write. Linux hides those of other users' processes, such as root's, so they
-  are in the row's total and not named.
+  are in the row's total and not named. Disks on USB are in neither the percentage nor the total,
+  but Linux counts a program's bytes over all disks, so its figure can be more than the total.
 - Network: the percentage is of what the network cable can carry one way, and Wi-Fi gets none. The
   programs' figures are MiB/s, from Plasma's counter. Traffic it cannot tie to a process is in the
   total and not named.

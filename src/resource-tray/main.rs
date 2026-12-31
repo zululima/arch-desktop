@@ -461,7 +461,8 @@ fn totals() -> Totals {
         let number = |index: usize| fields.get(index)?.parse::<u64>().ok();
         if let (Some(name), Some(read), Some(written), Some(busy)) =
             (fields.get(2), number(5), number(9), number(12))
-            && Path::new(&format!("/sys/block/{name}/device")).exists()
+            && let Ok(device) = fs::canonicalize(format!("/sys/block/{name}/device"))
+            && !on_usb(&device)
         {
             now.disk += (read + written) * 512;
             now.disk_busy.insert(name.to_string(), busy);
@@ -482,6 +483,12 @@ fn totals() -> Totals {
         }
     }
     now
+}
+
+/// Whether a disk's place in /sys is behind a USB port. A USB stick is fully busy
+/// for as long as anything is copied to it.
+fn on_usb(device: &Path) -> bool {
+    device.to_string_lossy().contains("/usb")
 }
 
 fn display_name(pid: u32, comm: &str) -> String {
@@ -744,6 +751,18 @@ mod tests {
         assert_eq!(peak(24.0, 70.0, None), Some(("RAM", 70, Level::Busy)));
         assert_eq!(peak(95.0, 92.0, None), Some(("CPU", 95, Level::Full)));
         assert_eq!(peak(88.0, 61.0, Some(88.0)), Some(("CPU", 88, Level::Busy)));
+    }
+
+    #[test]
+    fn only_disks_behind_a_usb_port_are_on_usb() {
+        for (device, usb) in [
+            ("/sys/devices/pci0000:00/0000:00:1b.0/0000:02:00.0/nvme/nvme1", false),
+            ("/sys/devices/pci0000:00/0000:00:17.0/ata4/host3/target3:0:0/3:0:0:0", false),
+            ("/sys/devices/pci0000:00/0000:00:14.0/usb1/1-10/1-10:1.0/host4/target4:0:0/4:0:0:0", true),
+            ("/sys/devices/pci0000:00/0000:00:14.0/usb2/2-9/2-9.1/2-9.1:1.0/host5/target5:0:0/5:0:0:0", true),
+        ] {
+            assert_eq!(on_usb(Path::new(device)), usb, "{device}");
+        }
     }
 
     #[test]
