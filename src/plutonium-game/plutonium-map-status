@@ -1,0 +1,120 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Puts the Zombies map being played in Steam's status. Steam names the library entry that started
+# last, so each map has an entry of its own, which runs this with "show" and ends with the map.
+# plutonium-game runs it with "watch" beside the game: it reads the map from the game's log and
+# starts that map's entry. Logged to the journal under plutonium-game.
+# Usage: plutonium-map-status watch GAME STORAGE
+#          GAME     t5sp or t6zm, as for plutonium-game
+#          STORAGE  Plutonium's storage folder
+#        plutonium-map-status show MAP
+#        plutonium-map-status entries
+#          prints each entry's app ID, map and name, for setting them up in Steam
+
+maps() {
+  cat <<'END'
+t5sp zombie_theater Kino der Toten
+t5sp zombie_pentagon Five
+t5sp zombie_cosmodrome Ascension
+t5sp zombie_coast Call of the Dead
+t5sp zombie_temple Shangri-La
+t5sp zombie_moon Moon
+t5sp zombie_cod5_prototype Nacht der Untoten
+t5sp zombie_cod5_asylum Verrückt
+t5sp zombie_cod5_sumpf Shi No Numa
+t5sp zombie_cod5_factory Der Riese
+t5sp zombietron Dead Ops Arcade
+t6zm zm_transit TranZit
+t6zm zm_nuked Nuketown
+t6zm zm_highrise Die Rise
+t6zm zm_prison Mob of the Dead
+t6zm zm_buried Buried
+t6zm zm_tomb Origins
+END
+}
+declare -A title=([t5sp]='BO1 Zombies' [t6zm]='BO2 Zombies')
+
+state=${XDG_RUNTIME_DIR:-/tmp}/plutonium-map-status
+self=$(realpath "$0")
+
+log() { logger -t plutonium-game -- "$game: $*"; }
+
+# The app ID a non-Steam entry has when it is made from its program and name: their CRC-32, which
+# gzip writes near its end, with the highest bit set.
+app_id() {
+  local crc
+  crc=$(printf '"%s"%s' "$self" "$1" | gzip -c | tail -c 8 | od -An -N4 -tu4)
+  echo $((crc | 0x80000000))
+}
+
+show_map() {
+  local name=$2
+  map=$1
+  printf '%s %s\n' "$map" "$$" >"$state.new" && mv -f "$state.new" "$state"
+  log "map $name"
+  # Without a running Steam this would open it.
+  pgrep -x -u "$UID" steam >/dev/null || return
+  local app
+  app=$(app_id "${title[$game]}: $name")
+  # A steam:// address would put Steam's launch window in front of the game.
+  env -u LD_PRELOAD -u LD_LIBRARY_PATH \
+    steam -gameidlaunch "$(printf %u $((app << 32 | 0x02000000)))" >/dev/null 2>&1 &
+}
+leave_map() {
+  [ -n "$map" ] || return
+  map=''
+  rm -f "$state"
+  log 'no map'
+}
+
+watch() {
+  local file line zone name
+  case $game in
+    t5sp) file=$1/t5/main/console.log ;;
+    t6zm) file=$1/t6/main/console_zm.log ;;
+    *) return ;;
+  esac
+  trap leave_map EXIT
+  trap exit TERM INT HUP
+  # Each start of the game gets a new log, which tail then reads from its first line.
+  while :; do
+    if IFS= read -r -t 2 line; then
+      zone=${line##*fastfile } zone=${zone//[!a-z0-9_]/}
+      case $line in
+        Unloading*) [ "$zone" != "$map" ] || leave_map ;;
+        *)
+          name=$(maps | sed -n "s/^$game $zone //p")
+          if [ "$zone" = frontend ] || [ "$zone" = ui_zm ]; then
+            leave_map
+          elif [ -n "$name" ] && [ "$zone" != "$map" ]; then
+            show_map "$zone" "$name"
+          fi
+          ;;
+      esac
+    elif (($? <= 128)); then
+      break
+    fi
+    kill -0 "$PPID" 2>/dev/null || break
+    # Linux keeps the first 15 characters of plutonium-bootstrapper-win32.exe.
+    [ -z "$map" ] || pgrep -x -u "$UID" plutonium-boots >/dev/null || leave_map
+  done < <(tail -n 0 -F --pid=$$ "$file" 2>/dev/null |
+    grep --line-buffered -aE \
+      "^(Loading|Unloading assets from|Unloading) fastfile '?(frontend|ui_zm|zombie|zm_)")
+}
+
+game=$2 map=''
+case $1 in
+  watch) watch "$3" ;;
+  show)
+    while read -r map pid 2>/dev/null <"$state" && [ "$map" = "$2" ] &&
+      kill -0 "$pid" 2>/dev/null; do
+      sleep 1
+    done
+    ;;
+  entries)
+    maps | while read -r game map name; do
+      printf '%s\t%s\t%s\n' "$(app_id "${title[$game]}: $name")" "$map" "${title[$game]}: $name"
+    done
+    ;;
+  *) sed -n '/^# Usage/,/^$/s/^# \{0,1\}//p' "$self" >&2; exit 2 ;;
+esac

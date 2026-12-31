@@ -82,6 +82,9 @@ ISO boots the installed disk, which stays in `~/.cache/ai-arch-vm` until the per
   millisecond apart: with an `exit` in the signal trap, a second signal skips the switch back.
 - A change to `src/plutonium-game/plutonium-game` is tried until the game's own menu shows or its own
   log fills: a Black Ops II that hangs at its console window keeps its process.
+- A change to `src/plutonium-game/plutonium-map-status` is tried on a stand-in log that names a map
+  and then the menu, `frontend` in Black Ops and `ui_zm` in Black Ops II, with a stand-in `steam` on
+  the `PATH`, since the real one shows the map to the person's friends.
 - A change under `src/arch-autoupdate/` gets the checks `src/arch-autoupdate/CLAUDE.md` names, which
   `git config core.hooksPath src/arch-autoupdate/githooks` runs before each commit.
 - `cargo build --locked --manifest-path src/plasma-undim/Cargo.toml`, and the same with the

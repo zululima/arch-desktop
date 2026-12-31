@@ -87,7 +87,16 @@ for word in "$@"; do
 done
 [ -n "$inside" ] || log 'the command names no proton, so the launcher gets no address'
 
+# Shows the map being played in Steam's status, when plutonium-map-status is installed beside this.
+watcher='' map_status=$(dirname "$(realpath "$0")")/plutonium-map-status
+if [ -x "$map_status" ]; then
+  env -u LD_PRELOAD -u LD_LIBRARY_PATH "$map_status" watch "$game" \
+    "$STEAM_COMPAT_DATA_PATH/pfx/drive_c/users/steamuser/AppData/Local/Plutonium/storage" &
+  watcher=$!
+fi
+
 "${command[@]}"
 code=$?
+[ -z "$watcher" ] || { kill "$watcher"; wait "$watcher"; } 2>/dev/null
 log "ended with $code"
 exit "$code"
