@@ -61,7 +61,8 @@ it runs. So each map has an entry of its own, which starts when the map loads an
    Entries added in Steam's own window have not been tried.
 
 Hidden entries work too, and stay out of the library's list. What Steam does at a map without an
-entry has not been tried. The round is in neither game's log, so it cannot be shown.
+entry has not been tried. The round is not shown: neither game logs it by itself, and Steam would
+need an entry for every map and round.
 
 ## What it does
 
