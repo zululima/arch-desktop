@@ -37,7 +37,9 @@ Anything the launch options already set, such as `WINEDLLOVERRIDES=d3d9=n,b`, go
 - It switches the screen to the mode with that rate at the size the screen has now. When there is
   none, the game runs with the screen as it is.
 - For Plutonium, a client for older Call of Duty games that opens a launcher first, it switches when
-  a game starts and back when that game ends, so the launcher runs with the screen as it is.
+  a game starts and back when that game ends, so the launcher runs with the screen as it is. The
+  Steam entries for its Zombies games are in
+  [https://github.com/zululima/zombies-ps3-purist](https://github.com/zululima/zombies-ps3-purist).
 - When the game ends, it switches back, checks that the screen did, and asks up to 5 times. An end
   signal does not stop it before that, since Steam can pass on more than one when a game is ended by
   force.
