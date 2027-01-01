@@ -1,0 +1,157 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Puts the area of Hollow Knight: Silksong you are in into Steam's status. Steam names the library
+# entry that started last, so each area has an entry of its own, which runs this with "show" and
+# ends with the area. "play" starts the game with a mod that writes the area to a file, and "watch"
+# beside it starts that area's entry. Logged to the journal under silksong-area-status.
+# Usage: silksong-area-status play COMMAND...
+#        silksong-area-status show AREA
+#        silksong-area-status entries
+#          prints each entry's app ID, area and name, for setting them up in Steam
+# In the game's launch options: /home/you/.local/bin/silksong-area-status play %command%
+
+# The game's own names, from its English texts. An area it gives no name shows the game's own status.
+areas() {
+  cat <<'END'
+PATH_OF_BONE The Marrow
+GREYMOOR Greymoor
+SHELLWOOD_THICKET Shellwood
+RED_CORAL_GORGE Sands of Karak
+CITY_OF_SONG The Citadel
+THE_SLAB The Slab
+DUSTPENS Sinner's Road
+BELLTOWN Bellhart
+HUNTERS_NEST Hunter's March
+BONETOWN Bone Bottom
+MOSS_CAVE Moss Grotto
+PHARLOOM_BAY Pharloom Bay
+DOCKS Deep Docks
+WILDS Far Fields
+WEAVER_SHRINE Weavenest Atla
+BONECHURCH Ruined Chapel
+MOSSTOWN Mosshome
+LIBRARY Whispering Vaults
+CLOVER Verdania
+UNDERSTORE Underworks
+COG_CORE Cogwork Core
+PEAK Mount Fay
+DUST_MAZE The Mist
+WARD Whiteward
+HANG High Halls
+ARBORIUM Memorium
+CRADLE The Cradle
+PILGRIMS_REST Pilgrim's Rest
+HALFWAY_HOUSE Halfway Home
+JUDGE_STEPS Blasted Steps
+MEMORY Memory
+CRAWLSPACE Wormways
+WISP Wisp Thicket
+SWAMP Bilewater
+ABYSS The Abyss
+AQUEDUCT Putrified Ducts
+FRONT_GATE Grand Gate
+KELP_FOREST Drowned Depths
+BAY_FORT Scourer's Fort
+UNDERSEA Undersea
+END
+}
+
+self=$(realpath "$0")
+mods=${XDG_DATA_HOME:-$HOME/.local/share}/silksong-area-status
+kept=${XDG_STATE_HOME:-$HOME/.local/state}/silksong-area-status
+state=${XDG_RUNTIME_DIR:-/tmp}/silksong-area-status
+
+log() { printf 'SYSLOG_IDENTIFIER=silksong-area-status\nMESSAGE=%s\n' "$*" | logger --journald; }
+
+# The app ID a non-Steam entry has when it is made from its program and name: their CRC-32, which
+# gzip writes near its end, with the highest bit set.
+app_id() {
+  local crc
+  crc=$(printf '"%s"%s' "$self" "$1" | gzip -c | tail -c 8 | od -An -N4 -tu4)
+  echo $((crc | 0x80000000))
+}
+
+play() {
+  local word command=() game='' stamp code watcher
+  for word in "$@"; do
+    if [ -z "$game" ] && [[ $word == */'Hollow Knight Silksong' ]] && [ -f "$word" ]; then
+      game=$word
+      # Steam's container gets the mod loader for the game alone, not for what starts it.
+      command+=("$self" --inside)
+    fi
+    command+=("$word")
+  done
+  mkdir -p "$kept" && : >"$kept/area" && : >>"$kept/failed"
+  # After two starts that never reached the menu, this version of the game runs without the mod.
+  stamp=$(cksum <"${game}_Data/Managed/Assembly-CSharp.dll" 2>/dev/null)
+  if [ -z "$stamp" ] || [ ! -f "$mods/libdoorstop.so" ]; then
+    log 'found no game or no mod loader, starting without the mod'
+    exec "$@"
+  elif [ "$(grep -cxF "$stamp" "$kept/failed")" -ge 2 ]; then
+    log "two starts of this version failed, starting without the mod until $kept/failed is deleted"
+    exec "$@"
+  fi
+  env -u LD_PRELOAD -u LD_LIBRARY_PATH "$self" watch &
+  watcher=$!
+  "${command[@]}"
+  code=$?
+  { kill "$watcher"; wait "$watcher"; } 2>/dev/null
+  if [ -s "$kept/area" ]; then rm -f "$kept/failed"; else echo "$stamp" >>"$kept/failed"; fi
+  log "the game ended with $code$([ -s "$kept/area" ] || echo ' before its menu')"
+  exit "$code"
+}
+
+show_area() {
+  local name app
+  name=$(areas | sed -n "s/^$1 //p")
+  if [ -z "$name" ]; then
+    [ ! -e "$state" ] || log "no area ($1)"
+    rm -f "$state"
+    return
+  fi
+  printf '%s %s\n' "$1" "$$" >"$state.new" && mv -f "$state.new" "$state"
+  log "area $name"
+  # Without a running Steam this would open it.
+  pgrep -x -u "$UID" steam >/dev/null || return
+  app=$(app_id "Silksong: $name")
+  # A steam:// address would put Steam's launch window in front of the game.
+  steam -gameidlaunch "$(printf %u $((app << 32 | 0x02000000)))" >/dev/null 2>&1 &
+}
+
+watch() {
+  local line area='' shown='' since=0
+  trap 'rm -f "$state"' EXIT
+  trap exit TERM INT HUP
+  while kill -0 "$PPID" 2>/dev/null; do
+    read -r line 2>/dev/null <"$kept/area" && [ "$line" != "$area" ] && area=$line since=$SECONDS
+    # A step over a border and back starts nothing.
+    if [ "$area" != "$shown" ] && ((SECONDS - since >= 5)); then
+      show_area "$area"
+      shown=$area
+    fi
+    sleep 1
+  done
+}
+
+case $1 in
+  play) shift; play "$@" ;;
+  --inside)
+    shift
+    export DOORSTOP_ENABLED=1 DOORSTOP_TARGET_ASSEMBLY=$mods/BepInEx/core/BepInEx.Preloader.dll
+    export SILKSONG_AREA_FILE=$kept/area LD_PRELOAD=$mods/libdoorstop.so${LD_PRELOAD:+:$LD_PRELOAD}
+    exec "$@"
+    ;;
+  watch) watch ;;
+  show)
+    while read -r area pid 2>/dev/null <"$state" && [ "$area" = "$2" ] &&
+      kill -0 "$pid" 2>/dev/null; do
+      sleep 1
+    done
+    ;;
+  entries)
+    areas | while read -r area name; do
+      printf '%s\t%s\t%s\n' "$(app_id "Silksong: $name")" "$area" "Silksong: $name"
+    done
+    ;;
+  *) sed -n '/^# Usage/,/^$/s/^# \{0,1\}//p' "$self" >&2; exit 2 ;;
+esac

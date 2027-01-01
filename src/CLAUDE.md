@@ -7,10 +7,11 @@ updater the stick offers for the installed system, and `src/arch-autoupdate/CLAU
 Claude runs when working on it. `src/rustdesk-start-hidden/`, `src/plasma-undim/`,
 `src/popups-off-fullscreen/`, `src/steam-shader-tray/`, `src/resource-tray/`,
 `src/steam-friends-at-login/`, `src/ds5-rumble-power/`, `src/spotify-drag/`,
-`src/with-refresh-rate/`, `src/plutonium-game/`, `src/steam-screenshot-key/`,
-`src/slippi-ranked-cover/` and `src/rustdesk-one-screen/` are desktop tools, each installed as its
-`installing.md` says. The stick keeps ai-arch, the repository's name until 2026-12-19, in its
-command, files and folders, such as `ai-arch`, `/etc/ai-arch.conf` and `~/.cache/ai-arch-vm`.
+`src/with-refresh-rate/`, `src/plutonium-game/`, `src/silksong-area-status/`,
+`src/steam-screenshot-key/`, `src/slippi-ranked-cover/` and `src/rustdesk-one-screen/` are desktop
+tools, each installed as its `installing.md` says. The stick keeps ai-arch, the repository's name
+until 2026-12-19, in its command, files and folders, such as `ai-arch`, `/etc/ai-arch.conf` and
+`~/.cache/ai-arch-vm`.
 
 ## Build a stick
 
@@ -85,6 +86,10 @@ ISO boots the installed disk, which stays in `~/.cache/ai-arch-vm` until the per
 - A change to `src/plutonium-game/plutonium-map-status` is tried on a stand-in log that names a map
   and then the menu, `frontend` in Black Ops and `ui_zm` in Black Ops II, with a stand-in `steam` on
   the `PATH`, since the real one shows the map to the person's friends.
+- A change to `src/silksong-area-status/` is tried on a stand-in game and a stand-in `steam` on the
+  `PATH`, then on the real game on a hidden desktop, with a `HOME` of its own that holds a copy of
+  the saves. Started with window-size options, Silksong looks for its settings in another folder and
+  stops at its language screen.
 - A change under `src/arch-autoupdate/` gets the checks `src/arch-autoupdate/CLAUDE.md` names, which
   `git config core.hooksPath src/arch-autoupdate/githooks` runs before each commit.
 - `cargo build --locked --manifest-path src/plasma-undim/Cargo.toml`, and the same with the
