@@ -1,7 +1,8 @@
 # Installing spotify-drag
 
-spotify-drag is one Rust library, `src/spotify-drag/lib.rs`, that Spotify loads when it starts. It
-changes none of Spotify's own files.
+spotify-drag is one Rust library that Spotify loads when it starts: `src/spotify-drag/lib.rs`, and
+`buttons.js` beside it, which the library runs in Spotify's page. It changes none of Spotify's own
+files.
 
 ## What it needs
 
@@ -44,14 +45,19 @@ done && \
 - An empty part of the top row moves the window, and a double click there maximises it or restores
   its size. The row's buttons, its search field and the three-dot menu work as before.
 - The window's edges resize it.
-- Spotify draws no minimise, maximise or close button on Linux, so those go with the title bar. On
-  Plasma, Alt+F3 opens a menu that has them.
+- Spotify draws no minimise, maximise or close button on Linux, so the library adds them at the right
+  end of the row, which makes room for them as Spotify's row does on Windows. They are hidden in
+  full screen. Close does what closing the window does without spotify-drag.
 
 ## After a Spotify update
 
 It reads CEF's structures at the places CEF 146 has them, and leaves alone one whose size differs.
 A Spotify with a newer CEF can therefore run without some or all of this until the sizes and offsets
-in `lib.rs` are updated, and it names each such structure on its standard error output.
+in `lib.rs` are updated, and it names each such structure on its standard error output. Without the
+buttons, Alt+F3 on Plasma opens a menu that has all three.
+
+The buttons look for the row by its id, `global-nav-bar`. A Spotify that renames it still shows them,
+but lays them over whatever stands at the right end of its row.
 
 When Spotify crashes within 10 seconds of two starts in a row, the next starts run without
 spotify-drag until Spotify's CEF version changes. `spotify-drag-starts`, beside the library, counts
